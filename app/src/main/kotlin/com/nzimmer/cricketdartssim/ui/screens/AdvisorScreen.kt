@@ -1,0 +1,328 @@
+package com.nzimmer.cricketdartssim.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.nzimmer.cricketdartssim.domain.PlayerSide
+import com.nzimmer.cricketdartssim.ui.CricketViewModel
+import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
+import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
+import com.nzimmer.cricketdartssim.ui.components.MprSelector
+import com.nzimmer.cricketdartssim.ui.components.ProAdviceCard
+import com.nzimmer.cricketdartssim.ui.theme.CardDark
+import com.nzimmer.cricketdartssim.ui.theme.ThreatRed
+import com.nzimmer.cricketdartssim.ui.theme.WinGreen
+import java.io.File
+
+@Composable
+fun AdvisorScreen(viewModel: CricketViewModel) {
+    val state by viewModel.advisorState.collectAsState()
+    val context = LocalContext.current
+
+    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingPhotoUri
+        if (success && uri != null) {
+            viewModel.scanBoardImage(context, uri)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = createTempImageUri(context)
+            pendingPhotoUri = uri
+            takePictureLauncher.launch(uri)
+        }
+    }
+
+    val pickMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.scanBoardImage(context, uri)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Live Throw Advisor",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        "Snap a scoreboard photo or tap marks to analyze",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+                IconButton(onClick = { viewModel.resetAdvisorBoard() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Reset Board", tint = Color(0xFF94A3B8))
+                }
+            }
+        }
+
+        // Camera & Gallery Scan Controls
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val hasCam = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasCam) {
+                            val uri = createTempImageUri(context)
+                            pendingPhotoUri = uri
+                            takePictureLauncher.launch(uri)
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Snap Board")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        pickMediaLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pick Photo")
+                }
+            }
+        }
+
+        if (state.isScanning) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        state.ocrStatus?.let { status ->
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+
+        // Pro Advice Card (Top-level visibility)
+        item {
+            ProAdviceCard(advice = state.advice)
+        }
+
+        // Interactive Quick-Tap Scoreboard
+        item {
+            CricketScoreboardCard(
+                gameState = state.gameState,
+                editable = true,
+                highlightedTarget = state.advice.primary.target,
+                onCycleMark = { side, target -> viewModel.cycleAdvisorMark(side, target) }
+            )
+        }
+
+        // Quick Score Adjusters
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "Quick Score Adjust",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF94A3B8)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ScoreAdjustRow(
+                            label = "You",
+                            color = WinGreen,
+                            onDelta = { viewModel.adjustAdvisorScore(PlayerSide.PLAYER, it) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ScoreAdjustRow(
+                            label = "Opp",
+                            color = ThreatRed,
+                            onDelta = { viewModel.adjustAdvisorScore(PlayerSide.OPPONENT, it) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Darts Remaining + Bull Mode + MPR Settings
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Darts Left in Turn", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(3, 2, 1).forEach { d ->
+                                FilterChip(
+                                    selected = state.gameState.dartsRemaining == d,
+                                    onClick = { viewModel.setAdvisorDartsRemaining(d) },
+                                    label = { Text("$d") }
+                                )
+                            }
+                        }
+                    }
+
+                    BullModeToggle(
+                        bullMode = state.gameState.bullMode,
+                        onSelect = { viewModel.setAdvisorBullMode(it) }
+                    )
+
+                    MprSelector(
+                        label = "Your Skill Level",
+                        mpr = state.myMpr,
+                        onMprChange = { viewModel.setAdvisorMpr(myMpr = it) },
+                        accentColor = WinGreen
+                    )
+
+                    MprSelector(
+                        label = "Opponent Skill Level",
+                        mpr = state.opponentMpr,
+                        onMprChange = { viewModel.setAdvisorMpr(opponentMpr = it) },
+                        accentColor = ThreatRed
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreAdjustRow(
+    label: String,
+    color: Color,
+    onDelta: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = { onDelta(-20) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.weight(1f).height(34.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+            ) { Text("-20", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(
+                onClick = { onDelta(20) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.weight(1f).height(34.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+            ) { Text("+20", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(
+                onClick = { onDelta(19) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.weight(1f).height(34.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+            ) { Text("+19", style = MaterialTheme.typography.labelSmall) }
+        }
+    }
+}
+
+private fun createTempImageUri(context: Context): Uri {
+    val file = File(context.cacheDir, "cricket_scan_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}

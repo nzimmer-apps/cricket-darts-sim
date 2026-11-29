@@ -1,0 +1,384 @@
+package com.nzimmer.cricketdartssim.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.nzimmer.cricketdartssim.domain.BullMode
+import com.nzimmer.cricketdartssim.domain.CricketGameState
+import com.nzimmer.cricketdartssim.domain.CricketSimulator
+import com.nzimmer.cricketdartssim.domain.CricketTarget
+import com.nzimmer.cricketdartssim.domain.MprLadderEntry
+import com.nzimmer.cricketdartssim.domain.PlayerBoardState
+import com.nzimmer.cricketdartssim.domain.PlayerSide
+import com.nzimmer.cricketdartssim.domain.ProStrategyEngine
+import com.nzimmer.cricketdartssim.domain.SimulationSummary
+import com.nzimmer.cricketdartssim.domain.SkillProfile
+import com.nzimmer.cricketdartssim.domain.StrategyAdvice
+import com.nzimmer.cricketdartssim.domain.StrategyStyle
+import com.nzimmer.cricketdartssim.ocr.ScoreboardOcrParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+data class AdvisorUiState(
+    val gameState: CricketGameState = CricketGameState(),
+    val myMpr: Double = 2.50,
+    val opponentMpr: Double = 2.50,
+    val advice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
+    val ocrStatus: String? = null,
+    val ocrRawText: String? = null,
+    val isScanning: Boolean = false
+)
+
+data class BotMatchUiState(
+    val gameState: CricketGameState = CricketGameState(),
+    val botMpr: Double = 2.50,
+    val coachMpr: Double = 2.50,
+    val showLiveCoach: Boolean = true,
+    val coachAdvice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
+    val selectedTarget: CricketTarget = CricketTarget.T20,
+    val turnLog: List<String> = listOf("New Soft-Tip Cricket leg started. Your throw!"),
+    val playerDartsThrown: Int = 0,
+    val playerMarksTotal: Int = 0
+) {
+    val playerActualMpr: Double
+        get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
+}
+
+data class SimulatorUiState(
+    val playerMpr: Double = 2.75,
+    val opponentMpr: Double = 2.75,
+    val bullMode: BullMode = BullMode.SPLIT_BULL,
+    val gamesPerMatchup: Int = 400,
+    val isRunning: Boolean = false,
+    val strategyComparisons: List<SimulationSummary> = emptyList(),
+    val ladderEntries: List<MprLadderEntry> = emptyList(),
+    val isRunningLadder: Boolean = false
+)
+
+class CricketViewModel : ViewModel() {
+
+    private val _advisorState = MutableStateFlow(AdvisorUiState())
+    val advisorState: StateFlow<AdvisorUiState> = _advisorState.asStateFlow()
+
+    private val _botState = MutableStateFlow(BotMatchUiState())
+    val botState: StateFlow<BotMatchUiState> = _botState.asStateFlow()
+
+    private val _simState = MutableStateFlow(SimulatorUiState())
+    val simState: StateFlow<SimulatorUiState> = _simState.asStateFlow()
+
+    private val rng = Random(System.currentTimeMillis())
+
+    init {
+        runStrategyComparison()
+    }
+
+    // --- Advisor & OCR Actions ---
+
+    fun cycleAdvisorMark(side: PlayerSide, target: CricketTarget) {
+        _advisorState.update { current ->
+            val gs = current.gameState
+            val updated = if (side == PlayerSide.PLAYER) {
+                val next = (gs.player.marksOn(target) + 1) % 4
+                gs.copy(player = gs.player.withMarksSet(target, next))
+            } else {
+                val next = (gs.opponent.marksOn(target) + 1) % 4
+                gs.copy(opponent = gs.opponent.withMarksSet(target, next))
+            }
+            current.copy(
+                gameState = updated,
+                advice = ProStrategyEngine.analyze(updated, current.myMpr, current.opponentMpr)
+            )
+        }
+    }
+
+    fun adjustAdvisorScore(side: PlayerSide, delta: Int) {
+        _advisorState.update { current ->
+            val gs = current.gameState
+            val updated = if (side == PlayerSide.PLAYER) {
+                gs.copy(player = gs.player.copy(score = (gs.player.score + delta).coerceAtLeast(0)))
+            } else {
+                gs.copy(opponent = gs.opponent.copy(score = (gs.opponent.score + delta).coerceAtLeast(0)))
+            }
+            current.copy(
+                gameState = updated,
+                advice = ProStrategyEngine.analyze(updated, current.myMpr, current.opponentMpr)
+            )
+        }
+    }
+
+    fun setAdvisorMpr(myMpr: Double? = null, opponentMpr: Double? = null) {
+        _advisorState.update { current ->
+            val pMpr = myMpr ?: current.myMpr
+            val oMpr = opponentMpr ?: current.opponentMpr
+            current.copy(
+                myMpr = pMpr,
+                opponentMpr = oMpr,
+                advice = ProStrategyEngine.analyze(current.gameState, pMpr, oMpr)
+            )
+        }
+    }
+
+    fun setAdvisorDartsRemaining(darts: Int) {
+        _advisorState.update { current ->
+            val updated = current.gameState.copy(dartsRemaining = darts.coerceIn(1, 3))
+            current.copy(
+                gameState = updated,
+                advice = ProStrategyEngine.analyze(updated, current.myMpr, current.opponentMpr)
+            )
+        }
+    }
+
+    fun setAdvisorBullMode(bullMode: BullMode) {
+        _advisorState.update { current ->
+            val updated = current.gameState.copy(bullMode = bullMode)
+            current.copy(
+                gameState = updated,
+                advice = ProStrategyEngine.analyze(updated, current.myMpr, current.opponentMpr)
+            )
+        }
+    }
+
+    fun resetAdvisorBoard() {
+        _advisorState.update { current ->
+            val fresh = CricketGameState(bullMode = current.gameState.bullMode)
+            current.copy(
+                gameState = fresh,
+                advice = ProStrategyEngine.analyze(fresh, current.myMpr, current.opponentMpr),
+                ocrStatus = null,
+                ocrRawText = null
+            )
+        }
+    }
+
+    fun scanBoardImage(context: Context, uri: Uri) {
+        _advisorState.update { it.copy(isScanning = true, ocrStatus = "Scanning scoreboard with on-device OCR...") }
+        viewModelScope.launch {
+            try {
+                val bullMode = _advisorState.value.gameState.bullMode
+                val result = withContext(Dispatchers.Default) {
+                    ScoreboardOcrParser.analyzeUri(context, uri, bullMode)
+                }
+                _advisorState.update { current ->
+                    current.copy(
+                        gameState = result.state,
+                        advice = ProStrategyEngine.analyze(result.state, current.myMpr, current.opponentMpr),
+                        ocrStatus = result.summary,
+                        ocrRawText = result.rawText,
+                        isScanning = false
+                    )
+                }
+            } catch (e: Exception) {
+                _advisorState.update {
+                    it.copy(
+                        isScanning = false,
+                        ocrStatus = "Could not read photo (${e.localizedMessage ?: "error"}). Use quick-tap board below."
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Play AI Bot Actions ---
+
+    fun selectBotTarget(target: CricketTarget) {
+        _botState.update { it.copy(selectedTarget = target) }
+    }
+
+    fun setBotMpr(mpr: Double) {
+        _botState.update { current ->
+            current.copy(
+                botMpr = mpr,
+                coachAdvice = ProStrategyEngine.analyze(current.gameState, current.coachMpr, mpr)
+            )
+        }
+    }
+
+    fun setCoachMpr(mpr: Double) {
+        _botState.update { current ->
+            current.copy(
+                coachMpr = mpr,
+                coachAdvice = ProStrategyEngine.analyze(current.gameState, mpr, current.botMpr)
+            )
+        }
+    }
+
+    fun toggleLiveCoach() {
+        _botState.update { it.copy(showLiveCoach = !it.showLiveCoach) }
+    }
+
+    fun setBotBullMode(bullMode: BullMode) {
+        _botState.update { current ->
+            val updated = current.gameState.copy(bullMode = bullMode)
+            current.copy(
+                gameState = updated,
+                coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr)
+            )
+        }
+    }
+
+    fun throwPlayerDart(marks: Int) {
+        _botState.update { current ->
+            val gs = current.gameState
+            if (gs.isGameOver || gs.currentTurn != PlayerSide.PLAYER) return@update current
+
+            val target = current.selectedTarget
+            val clampedMarks = if (target.isBull && marks > 2) 2 else marks
+            val nextPlayer = gs.player.applyHit(target, clampedMarks, gs.opponent, gs.bullMode)
+            val newDartsLeft = gs.dartsRemaining - 1
+            val hitText = when (clampedMarks) {
+                0 -> "Miss"
+                1 -> if (target.isBull) "SBull" else "S${target.shortLabel}"
+                2 -> if (target.isBull) "DBull" else "D${target.shortLabel}"
+                else -> "T${target.shortLabel}"
+            }
+
+            var updatedGs = gs.copy(
+                player = nextPlayer,
+                dartsRemaining = if (newDartsLeft > 0) newDartsLeft else 3
+            )
+            val newLog = (listOf("You: $hitText (Score: ${nextPlayer.score})") + current.turnLog).take(12)
+
+            if (updatedGs.isGameOver) {
+                return@update current.copy(
+                    gameState = updatedGs,
+                    turnLog = listOf("YOU WIN in Round ${gs.round}!") + newLog,
+                    playerDartsThrown = current.playerDartsThrown + 1,
+                    playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
+                )
+            }
+
+            // If turn ended (3 darts thrown), run Bot's 3-dart turn immediately
+            if (newDartsLeft == 0) {
+                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr)
+                updatedGs = botResult.first
+                val botLogs = botResult.second + newLog
+                current.copy(
+                    gameState = updatedGs,
+                    turnLog = botLogs.take(12),
+                    playerDartsThrown = current.playerDartsThrown + 1,
+                    playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
+                )
+            } else {
+                current.copy(
+                    gameState = updatedGs,
+                    turnLog = newLog,
+                    playerDartsThrown = current.playerDartsThrown + 1,
+                    playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
+                )
+            }
+        }
+    }
+
+    private fun executeBotTurn(
+        gs: CricketGameState,
+        botMpr: Double,
+        playerMpr: Double
+    ): Pair<CricketGameState, List<String>> {
+        val dist = SkillProfile.forMpr(botMpr)
+        var botBoard = gs.opponent
+        val humanBoard = gs.player
+        val hits = mutableListOf<String>()
+
+        for (dart in 3 downTo 1) {
+            val botView = CricketGameState(
+                player = botBoard,
+                opponent = humanBoard,
+                currentTurn = PlayerSide.PLAYER,
+                dartsRemaining = dart,
+                round = gs.round,
+                bullMode = gs.bullMode
+            )
+            if (botView.isGameOver) break
+            val target = ProStrategyEngine.chooseTarget(botView, botMpr, playerMpr, StrategyStyle.PRO_OPTIMAL)
+            val outcome = dist.sampleThrow(target, gs.bullMode, rng)
+            botBoard = botBoard.applyHit(target, outcome.marks, humanBoard, gs.bullMode)
+            hits.add(outcome.ringLabel)
+            if (botBoard.allClosed() && botBoard.score >= humanBoard.score) break
+        }
+
+        val nextRound = gs.round + 1
+        val finalGs = gs.copy(
+            opponent = botBoard,
+            currentTurn = PlayerSide.PLAYER,
+            dartsRemaining = 3,
+            round = if (botBoard.allClosed() && botBoard.score >= humanBoard.score) gs.round else nextRound
+        )
+
+        val logs = mutableListOf("Bot (${String.format("%.2f", botMpr)}): ${hits.joinToString(", ")} -> ${botBoard.score} pts")
+        if (finalGs.isGameOver) {
+            logs.add(0, "BOT WINS in Round ${gs.round}!")
+        }
+        return finalGs to logs
+    }
+
+    fun resetBotMatch() {
+        _botState.update { current ->
+            val fresh = CricketGameState(bullMode = current.gameState.bullMode)
+            BotMatchUiState(
+                gameState = fresh,
+                botMpr = current.botMpr,
+                coachMpr = current.coachMpr,
+                showLiveCoach = current.showLiveCoach,
+                coachAdvice = ProStrategyEngine.analyze(fresh, current.coachMpr, current.botMpr)
+            )
+        }
+    }
+
+    // --- Simulator Actions ---
+
+    fun updateSimSettings(
+        playerMpr: Double? = null,
+        opponentMpr: Double? = null,
+        bullMode: BullMode? = null
+    ) {
+        _simState.update {
+            it.copy(
+                playerMpr = playerMpr ?: it.playerMpr,
+                opponentMpr = opponentMpr ?: it.opponentMpr,
+                bullMode = bullMode ?: it.bullMode
+            )
+        }
+    }
+
+    fun runStrategyComparison() {
+        val current = _simState.value
+        _simState.update { it.copy(isRunning = true) }
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.Default) {
+                StrategyStyle.entries.map { style ->
+                    CricketSimulator.simulateMatchup(
+                        playerMpr = current.playerMpr,
+                        opponentMpr = current.opponentMpr,
+                        playerStrategy = style,
+                        opponentStrategy = StrategyStyle.CONSERVATIVE,
+                        bullMode = current.bullMode,
+                        games = current.gamesPerMatchup,
+                        seed = 100 + style.ordinal
+                    )
+                }
+            }
+            _simState.update { it.copy(strategyComparisons = results, isRunning = false) }
+        }
+    }
+
+    fun runMprLadder() {
+        val current = _simState.value
+        _simState.update { it.copy(isRunningLadder = true) }
+        viewModelScope.launch {
+            val ladder = withContext(Dispatchers.Default) {
+                CricketSimulator.buildMprLadder(bullMode = current.bullMode, gamesPerStep = 250)
+            }
+            _simState.update { it.copy(ladderEntries = ladder, isRunningLadder = false) }
+        }
+    }
+}

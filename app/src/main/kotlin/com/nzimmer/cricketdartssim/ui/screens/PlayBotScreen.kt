@@ -1,0 +1,235 @@
+package com.nzimmer.cricketdartssim.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.nzimmer.cricketdartssim.domain.MprLevels
+import com.nzimmer.cricketdartssim.ui.CricketViewModel
+import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
+import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
+import com.nzimmer.cricketdartssim.ui.components.MprSelector
+import com.nzimmer.cricketdartssim.ui.components.ProAdviceCard
+import com.nzimmer.cricketdartssim.ui.theme.CardDark
+import com.nzimmer.cricketdartssim.ui.theme.CardElevated
+import com.nzimmer.cricketdartssim.ui.theme.PointGold
+import com.nzimmer.cricketdartssim.ui.theme.ThreatRed
+import com.nzimmer.cricketdartssim.ui.theme.WinGreen
+
+@Composable
+fun PlayBotScreen(viewModel: CricketViewModel) {
+    val state by viewModel.botState.collectAsState()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "VS Pro AI Bot",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        "Your Live MPR: ${MprLevels.format(state.playerActualMpr)} • Darts Left: ${state.gameState.dartsRemaining}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WinGreen
+                    )
+                }
+                IconButton(onClick = { viewModel.resetBotMatch() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "New Leg", tint = Color(0xFF94A3B8))
+                }
+            }
+        }
+
+        // Scoreboard (Tap target column to choose which number you hit)
+        item {
+            CricketScoreboardCard(
+                gameState = state.gameState,
+                editable = false,
+                highlightedTarget = if (state.showLiveCoach) state.coachAdvice.primary.target else state.selectedTarget,
+                onSelectTarget = { viewModel.selectBotTarget(it) }
+            )
+        }
+
+        // Fast Dart Input Pad
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Log Dart on ${state.selectedTarget.label}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = PointGold
+                        )
+                        Text(
+                            "Tap a number above to switch",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.throwPlayerDart(0) },
+                            enabled = !state.gameState.isGameOver,
+                            colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 10.dp)
+                        ) { Text("Miss", color = Color.LightGray) }
+
+                        Button(
+                            onClick = { viewModel.throwPlayerDart(1) },
+                            enabled = !state.gameState.isGameOver,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 10.dp)
+                        ) { Text(if (state.selectedTarget.isBull) "25" else "Single", color = Color.Black, fontWeight = FontWeight.Bold) }
+
+                        Button(
+                            onClick = { viewModel.throwPlayerDart(2) },
+                            enabled = !state.gameState.isGameOver,
+                            colors = ButtonDefaults.buttonColors(containerColor = WinGreen),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 10.dp)
+                        ) { Text(if (state.selectedTarget.isBull) "50" else "Double", color = Color.Black, fontWeight = FontWeight.Bold) }
+
+                        if (!state.selectedTarget.isBull) {
+                            Button(
+                                onClick = { viewModel.throwPlayerDart(3) },
+                                enabled = !state.gameState.isGameOver,
+                                colors = ButtonDefaults.buttonColors(containerColor = PointGold),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 10.dp)
+                            ) { Text("Triple", color = Color.Black, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Coach Toggle & Advice
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Live Pro Coach", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        Text("Shows optimal target on every dart", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                    }
+                    Switch(checked = state.showLiveCoach, onCheckedChange = { viewModel.toggleLiveCoach() })
+                }
+            }
+        }
+
+        if (state.showLiveCoach && !state.gameState.isGameOver) {
+            item {
+                ProAdviceCard(advice = state.coachAdvice)
+            }
+        }
+
+        // Bot & Bull Settings
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MprSelector(
+                        label = "Bot Difficulty",
+                        mpr = state.botMpr,
+                        onMprChange = { viewModel.setBotMpr(it) },
+                        accentColor = ThreatRed
+                    )
+                    MprSelector(
+                        label = "Coach Assumes Your MPR",
+                        mpr = state.coachMpr,
+                        onMprChange = { viewModel.setCoachMpr(it) },
+                        accentColor = WinGreen
+                    )
+                    BullModeToggle(
+                        bullMode = state.gameState.bullMode,
+                        onSelect = { viewModel.setBotBullMode(it) }
+                    )
+                }
+            }
+        }
+
+        // Turn Log
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Match Feed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.height(6.dp))
+                    state.turnLog.forEach { entry ->
+                        Text(
+                            text = "• $entry",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (entry.contains("WIN")) PointGold else Color(0xFFCBD5E1),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

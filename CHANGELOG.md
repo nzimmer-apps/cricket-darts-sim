@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Standard Soft-Tip Cricket domain engine supporting Split Bull (25/50) and Full Bull (50/50) modes.
+- Calibrated 1.00–5.00 MPR skill profiles in 0.25 increments (`SkillProfile`).
+- World-Champion Cricket Strategy Engine (`ProStrategyEngine`) incorporating dynamic point cushions, deficit defense, and 3rd-dart efficiency.
+- Monte Carlo Cricket Simulator (`CricketSimulator`) comparing 4 strategies and generating a 17-tier 1.00–5.00 MPR ladder.
+- On-device ML Kit OCR scoreboard scanner (`ScoreboardOcrParser`) with camera/gallery capture and interactive quick-tap board editor (`AdvisorScreen`).
+- Interactive AI Bot Match mode (`PlayBotScreen`) with live Pro Coach recommendations.
+- Pro Cricket Playbook (`PlaybookScreen`) summarizing championship soft-tip tactics.
+- Unit tests (`CricketStrategyTest`) verifying MPR calibration, tactical recommendations, and simulation performance.
