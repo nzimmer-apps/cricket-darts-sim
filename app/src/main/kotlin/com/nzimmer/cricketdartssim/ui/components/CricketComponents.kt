@@ -25,9 +25,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,14 +93,16 @@ fun MprSelector(
                 }
             }
         }
+        val position = ((mpr - 1.0) / 0.25).toFloat()
+        val sliderState = remember { SliderState(position, 15, 0f..16f) } // 1.0..5.0 MPR in 0.25 steps
+        // The +/- buttons change mpr from outside, so keep the slider in step with it.
+        SideEffect { sliderState.value = position }
         Slider(
-            value = ((mpr - 1.0) / 0.25).toFloat(),
+            state = sliderState,
             onValueChange = { idx ->
-                val snapped = (1.0 + idx.roundToInt() * 0.25).coerceIn(1.0, 5.0)
-                onMprChange(snapped)
+                sliderState.value = idx
+                onMprChange((1.0 + idx.roundToInt() * 0.25).coerceIn(1.0, 5.0))
             },
-            valueRange = 0f..16f,
-            steps = 15,
             colors = SliderDefaults.colors(
                 thumbColor = accentColor,
                 activeTrackColor = accentColor
