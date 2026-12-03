@@ -16,6 +16,7 @@
   .dl { display:block; text-decoration:none; text-align:center; font-weight:800; padding:14px 16px; border-radius:10px; margin-bottom:10px; border:2px solid var(--red); }
   .dl.main { background:var(--red); color:var(--red-text); }
   .dl.dev { color:var(--red); }
+  .dl.web { color:var(--ink); border-color:var(--line); background:var(--card); }
   .dl small { display:block; font-weight:400; font-size:13px; opacity:.85; }
   .none { color:var(--mute); }
   ul { padding-left:20px; margin:24px 0; }
@@ -34,9 +35,10 @@
   <!--MAIN--><a class="dl main" href="cricketsim.apk" download>⤓ Download for Android<small>Version {{MAIN_VERSION}}</small></a><!--/MAIN-->
   <!--DEV--><a class="dl dev" href="dev/cricketsim-dev.apk" download>⤓ Dev build<small>Version {{DEV_VERSION}}, newest test build</small></a><!--/DEV-->
   <!--NONE-->
+  <a class="dl web" href="app/">▶ Play in your browser<small>No install. Works on any phone or computer</small></a>
 
   <ul>
-    <li><b>Advisor:</b> snap or pick a photo of the scoreboard (or tap it in) and get the pro play for your next dart.</li>
+    <li><b>Advisor:</b> snap or pick a photo of the scoreboard (or tap it in; the web version is tap-in only) and get the pro play for your next dart.</li>
     <li><b>Play the bot:</b> a match against a bot at your skill level, with live coach tips.</li>
     <li><b>Simulator:</b> thousands of games comparing four strategies at every MPR level.</li>
     <li><b>Playbook:</b> championship soft-tip tactics in one place. Split Bull (25/50) and Full Bull (50/50).</li>

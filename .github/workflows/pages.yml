@@ -4,6 +4,7 @@ name: Deploy site
 #   https://nzimmer-apps.github.io/cricket-darts-sim/                      download page (site/index.html)
 #   https://nzimmer-apps.github.io/cricket-darts-sim/cricketsim.apk        newest main release
 #   https://nzimmer-apps.github.io/cricket-darts-sim/dev/cricketsim-dev.apk newest dev pre-release
+#   https://nzimmer-apps.github.io/cricket-darts-sim/app/                  web version of the app (site/app/)
 # The page only shows the buttons for APKs that exist. Build APK starts this after each release.
 
 on:
@@ -52,6 +53,7 @@ jobs:
               s = s.replace('<!--NONE-->', '<p class="none">No build yet. Check back soon.</p>')
           open('_site/index.html', 'w', encoding='utf-8').write(s)
           EOF
+          cp -r site/app _site/app
           touch _site/.nojekyll
           find _site | sort
 
