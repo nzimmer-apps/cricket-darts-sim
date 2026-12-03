@@ -14,8 +14,10 @@ android {
     applicationId = "com.nzimmer.cricketdartssim"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI sets VERSION_CODE to the build number so each APK installs over the last one (.github/workflows/apk.yml).
+    val build = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+    versionCode = build
+    versionName = "1.0.$build"
   }
 
   buildTypes {
