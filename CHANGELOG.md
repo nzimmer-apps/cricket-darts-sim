@@ -8,6 +8,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Added
+- Web version of the app at `/app/` on the Pages site (`site/app/index.html`): Advisor (tap-in board), VS Bot, Simulator and Playbook, with the strategy engine ported to JavaScript. The Android APK is unchanged.
+- Automatic APK builds (`apk.yml`): every push to `main` or `dev` makes a numbered release that installs over the last one, signed with the shared fixed key.
+- Public download page on GitHub Pages (`pages.yml`, `site/index.html`) serving the newest main and dev APKs.
 - Standard Soft-Tip Cricket domain engine supporting Split Bull (25/50) and Full Bull (50/50) modes.
 - Calibrated 1.00–5.00 MPR skill profiles in 0.25 increments (`SkillProfile`).
 - World-Champion Cricket Strategy Engine (`ProStrategyEngine`) incorporating dynamic point cushions, deficit defense, and 3rd-dart efficiency.

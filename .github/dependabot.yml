@@ -1,0 +1,25 @@
+# Dependabot config (managed by the Deps bot, see deps-bot/SPEC.md in CLAUDE_WORKING_DIR).
+# Weekly minor+patch updates, grouped into one PR per ecosystem/folder, into dev.
+# npm/Gradle major versions are ignored here on purpose: the Deps bot puts them on the Dev-Ideas Board instead.
+# GitHub Actions get every update (majors too) in one weekly PR.
+# Security fixes are separate: Dependabot opens those as soon as a fix exists.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "America/Chicago"
+    open-pull-requests-limit: 2
+    labels: ["deps"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      gradle-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

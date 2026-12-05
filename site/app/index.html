@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cricket Darts Pro Sim (Web)</title>
+<meta name="description" content="Soft-tip cricket darts coach in your browser: shot advice, bot matches and strategy simulations from 1.00 to 5.00 MPR.">
+<meta name="theme-color" content="#0F172A">
+<style>
+  :root {
+    --bg:#0F172A; --card:#1E293B; --card2:#273549; --ink:#F8FAFC; --mute:#94A3B8; --soft:#CBD5E1;
+    --green:#34D399; --red:#F87171; --gold:#FBBF24; --cyan:#38BDF8; --greenDeep:#064E3B;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); }
+  body { font:15px/1.45 "Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:16px 16px calc(88px + env(safe-area-inset-bottom)); }
+  h1 { font-size:22px; font-weight:800; margin:0; }
+  .sub { color:var(--mute); font-size:13px; margin:2px 0 0; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .card { background:var(--card); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .label { color:var(--mute); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  button { font:inherit; color:inherit; border:0; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .icon-btn { background:var(--card); width:44px; height:44px; border-radius:12px; font-size:20px; color:var(--mute); }
+  .tab { display:none; } .tab.on { display:block; }
+
+  /* Scoreboard */
+  .scores { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; text-align:center; margin-bottom:8px; }
+  .scores .who { font-size:11px; font-weight:700; letter-spacing:.06em; }
+  .scores .pts { font-size:30px; font-weight:900; line-height:1.1; }
+  .scores .mid { font-size:12px; color:var(--cyan); font-weight:600; }
+  .row { display:grid; grid-template-columns:1fr 72px 1fr; gap:8px; margin:6px 0; }
+  .cell { height:44px; border-radius:9px; background:var(--card2); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:900; }
+  .cell.tap { cursor:pointer; }
+  .cell.dead { background:rgba(30,41,59,.5); color:#6b7280 !important; }
+  .num { height:44px; border-radius:9px; background:var(--card2); display:flex; align-items:center; justify-content:center; font-weight:800; }
+  .num.tap { cursor:pointer; }
+  .num.dead { background:var(--bg); color:#6b7280; }
+  .num.rec { background:rgba(251,191,36,.22); color:var(--gold); box-shadow:inset 0 0 0 2px var(--gold); }
+  .num.sel { box-shadow:inset 0 0 0 2px var(--cyan); }
+
+  /* Advice */
+  .advice { border:1px solid var(--badge); }
+  .adv-top { display:flex; gap:12px; align-items:center; }
+  .badge { width:58px; height:58px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:900; color:var(--badge); border:2px solid var(--badge); background:color-mix(in srgb, var(--badge) 20%, transparent); }
+  .chip { display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:6px; color:var(--badge); background:color-mix(in srgb, var(--badge) 18%, transparent); }
+  .adv-h { font-size:17px; font-weight:800; margin:4px 0 0; }
+  .aim { color:var(--cyan); font-size:13px; }
+  .reason { margin:10px 0 0; color:#E2E8F0; }
+  .plan { background:var(--card2); border-radius:10px; padding:10px; margin-top:10px; font-size:13px; color:var(--soft); }
+  .plan b { color:var(--gold); font-size:11px; letter-spacing:.05em; }
+  .plan ul, .feed ul, .pb ul { margin:4px 0 0; padding-left:18px; }
+  .plan li, .feed li { margin:2px 0; }
+  .alts { color:var(--mute); font-size:12px; margin-top:8px; }
+  .coach { color:var(--green); font-size:12px; margin-top:6px; opacity:.9; }
+
+  /* Controls */
+  .mpr { margin:4px 0 12px; } .mpr:last-child { margin-bottom:0; }
+  .mpr-top { display:flex; justify-content:space-between; align-items:center; }
+  .mpr-l { font-size:13px; color:var(--soft); }
+  .mpr-tier { font-size:12px; }
+  .mpr-ctl { display:flex; align-items:center; gap:4px; }
+  .mpr-ctl button { width:36px; height:36px; border-radius:10px; background:var(--card2); font-size:20px; font-weight:700; }
+  .mpr-v { font-weight:800; font-size:16px; min-width:84px; text-align:center; }
+  input[type=range] { width:100%; margin:8px 0 0; accent-color:var(--acc); height:28px; }
+  .seg { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .seg button { padding:10px 6px; border-radius:10px; background:var(--card2); color:var(--mute); font-size:13px; font-weight:600; }
+  .seg button.on { background:var(--greenDeep); color:#A7F3D0; font-weight:800; }
+  .line { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .pills { display:flex; gap:6px; }
+  .pills button { min-width:44px; height:38px; border-radius:10px; background:var(--card2); font-weight:700; }
+  .pills button.on { background:var(--cyan); color:#0F172A; }
+  .adj { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .adj .btns { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:4px; }
+  .adj button { height:38px; border-radius:9px; background:transparent; border:1px solid currentColor; font-size:13px; font-weight:700; }
+  .stack > * + * { margin-top:12px; }
+
+  /* Bot */
+  .pad { display:grid; grid-template-columns:repeat(var(--n),1fr); gap:6px; margin-top:8px; }
+  .pad button { height:48px; border-radius:12px; font-weight:800; color:#0F172A; }
+  .toggle { width:52px; height:30px; border-radius:15px; background:var(--card2); position:relative; flex:none; }
+  .toggle::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:var(--mute); transition:.15s; }
+  .toggle.on { background:var(--green); } .toggle.on::after { left:25px; background:#0F172A; }
+  .feed { font-size:13px; color:var(--soft); }
+  .feed .win { color:var(--gold); font-weight:700; }
+
+  /* Simulator */
+  .run { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .run button { height:46px; border-radius:12px; font-weight:800; }
+  .primary { background:var(--green); color:#0F172A; }
+  .tonal { background:var(--card2); color:var(--green); }
+  .bar { height:4px; border-radius:2px; background:var(--card2); overflow:hidden; margin:0 0 12px; }
+  .bar i { display:block; height:100%; background:var(--green); width:0; transition:width .2s; }
+  .res { background:var(--card); border-radius:14px; padding:12px; margin-bottom:8px; }
+  .res.pro { background:rgba(6,78,59,.55); }
+  .res-top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .res-n { font-weight:800; }
+  .res-w { font-weight:900; font-size:17px; white-space:nowrap; }
+  .res-d { color:var(--soft); font-size:13px; margin:4px 0 6px; }
+  .res-s { display:flex; justify-content:space-between; font-size:12px; color:var(--mute); }
+  .h2 { font-size:17px; font-weight:800; margin:18px 0 8px; }
+  .lad { background:var(--card2); }
+
+  /* Playbook */
+  .pb h3 { margin:0 0 6px; font-size:16px; }
+  .pb li { color:#E2E8F0; font-size:14px; margin:6px 0; }
+
+  /* Nav */
+  nav { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid #2A3A52; padding-bottom:env(safe-area-inset-bottom); }
+  nav .in { max-width:560px; margin:0 auto; display:grid; grid-template-columns:repeat(4,1fr); }
+  nav button { background:none; padding:9px 0 10px; color:var(--mute); font-size:12px; font-weight:600; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  nav button span { font-size:20px; line-height:1; }
+  nav button.on { color:var(--green); }
+  .foot { text-align:center; color:var(--mute); font-size:12px; margin-top:20px; }
+  .foot a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ADVISOR -->
+<section class="tab on" id="t-advisor">
+  <div class="head">
+    <div><h1>Live Throw Advisor</h1><p class="sub">Tap marks to match your board and get the pro play</p></div>
+    <button class="icon-btn" id="adv-reset" aria-label="Reset board">↺</button>
+  </div>
+  <div id="adv-advice"></div>
+  <div class="card" id="adv-board"></div>
+  <div class="card">
+    <div class="label">Quick score adjust</div>
+    <div class="adj">
+      <div style="color:var(--green)"><b style="font-size:12px">You</b><div class="btns"><button data-adj="p,-20">-20</button><button data-adj="p,20">+20</button><button data-adj="p,19">+19</button></div></div>
+      <div style="color:var(--red)"><b style="font-size:12px">Opp</b><div class="btns"><button data-adj="o,-20">-20</button><button data-adj="o,20">+20</button><button data-adj="o,19">+19</button></div></div>
+    </div>
+  </div>
+  <div class="card stack">
+    <div class="line"><span>Darts left in turn</span><div class="pills" id="adv-darts"></div></div>
+    <div class="seg" id="adv-bull"></div>
+    <div id="adv-mpr-me"></div>
+    <div id="adv-mpr-opp"></div>
+  </div>
+</section>
+
+<!-- VS BOT -->
+<section class="tab" id="t-bot">
+  <div class="head">
+    <div><h1>VS Pro AI Bot</h1><p class="sub" id="bot-sub" style="color:var(--green)"></p></div>
+    <button class="icon-btn" id="bot-reset" aria-label="New leg">↺</button>
+  </div>
+  <div class="card" id="bot-board"></div>
+  <div class="card">
+    <div class="line"><b style="color:var(--gold)" id="bot-log-on"></b><span class="sub" style="margin:0">Tap a number above to switch</span></div>
+    <div class="pad" id="bot-pad"></div>
+  </div>
+  <div class="card line">
+    <div><div>Live Pro Coach</div><div class="sub" style="margin:0">Shows the best target on every dart</div></div>
+    <button class="toggle on" id="bot-coach-t" aria-label="Toggle live coach"></button>
+  </div>
+  <div id="bot-advice"></div>
+  <div class="card stack">
+    <div id="bot-mpr-bot"></div>
+    <div id="bot-mpr-coach"></div>
+    <div class="seg" id="bot-bull"></div>
+  </div>
+  <div class="card feed"><div class="label" style="color:var(--cyan)">Match feed</div><ul id="bot-feed"></ul></div>
+</section>
+
+<!-- SIMULATOR -->
+<section class="tab" id="t-sim">
+  <div class="head"><div><h1>MPR Strategy Simulator</h1><p class="sub">Test strategies from 1.00 to 5.00 MPR in 0.25 steps</p></div></div>
+  <div class="card stack">
+    <div id="sim-mpr-me"></div>
+    <div id="sim-mpr-opp"></div>
+    <div class="seg" id="sim-bull"></div>
+    <div class="run"><button class="primary" id="sim-run">Run 400 Games</button><button class="tonal" id="sim-ladder">1.00–5.00 Ladder</button></div>
+  </div>
+  <div class="bar" id="sim-bar" hidden><i></i></div>
+  <div id="sim-out"></div>
+  <div id="sim-lad"></div>
+</section>
+
+<!-- PLAYBOOK -->
+<section class="tab pb" id="t-book">
+  <div class="head"><div><h1>Pro Cricket Playbook</h1><p class="sub">Soft-tip and championship Cricket strategy, distilled</p></div></div>
+  <div id="pb"></div>
+  <p class="foot">Web version of the Android app · <a href="../">Get the Android app</a> · <a href="https://github.com/nzimmer-apps/cricket-darts-sim">Source</a></p>
+</section>
+
+</main>
+
+<nav><div class="in">
+  <button class="on" data-tab="advisor"><span>✦</span>Advisor</button>
+  <button data-tab="bot"><span>🎯</span>VS Bot</button>
+  <button data-tab="sim"><span>📊</span>Simulator</button>
+  <button data-tab="book"><span>📖</span>Playbook</button>
+</div></nav>
+
+<script>
+"use strict";
+/* ============================================================
+   Domain engine: a direct port of the Android app's Kotlin
+   (CricketModels, SkillProfile, ProStrategyEngine, CricketSimulator).
+   ============================================================ */
+
+const TARGETS = [
+  { label:"20", short:"20", pts:20, bull:false },
+  { label:"19", short:"19", pts:19, bull:false },
+  { label:"18", short:"18", pts:18, bull:false },
+  { label:"17", short:"17", pts:17, bull:false },
+  { label:"16", short:"16", pts:16, bull:false },
+  { label:"15", short:"15", pts:15, bull:false },
+  { label:"Bull", short:"B", pts:25, bull:true },
+];
+const IDX = [0,1,2,3,4,5,6];
+const SPLIT = "SPLIT", FULL = "FULL";
+const BULL_LABEL = { SPLIT:"Split Bull (25/50)", FULL:"Full Bull (50/50)" };
+
+const STYLES = {
+  PRO_OPTIMAL:        { label:"Pro Optimal (Taylor / Krcmar)", desc:"Dynamic point cushion scaled to opponent MPR, ruthless deficit defense, and 3rd-dart efficiency" },
+  AGGRESSIVE_POINTER: { label:"Aggressive Pointer", desc:"Piles on heavy points whenever a number is open before closing down" },
+  STRICT_CLOSER:      { label:"Strict Closer", desc:"Closes 20 down to Bull in order before pointing" },
+  CONSERVATIVE:       { label:"Conservative (40-pt Cap)", desc:"Builds a modest 40-point lead then locks down all numbers" },
+};
+const STYLE_ORDER = ["PRO_OPTIMAL","AGGRESSIVE_POINTER","STRICT_CLOSER","CONSERVATIVE"];
+
+const ACTION = {
+  CLOSE_TO_WIN:"Close to Win", CLOSE_DEFENSE:"Shut Down Scorer", POINT_PRESSURE:"Point Pressure",
+  CATCH_UP_POINT:"Out-Point Deficit", OPEN_TARGET:"Open / Advance",
+};
+
+const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2), f0 = x => x.toFixed(0);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// ---- Boards & game state ----
+const newBoard = () => ({ marks:[0,0,0,0,0,0,0], score:0 });
+const marksOn = (b, t) => b.marks[t];
+const isClosed = (b, t) => b.marks[t] >= 3;
+const marksNeeded = (b, t) => Math.max(0, 3 - b.marks[t]);
+const allClosed = b => b.marks.every(m => m >= 3);
+const closedCount = b => b.marks.filter(m => m >= 3).length;
+
+function applyHit(b, t, added, opp) {
+  if (added <= 0) return b;
+  const cur = b.marks[t];
+  const overflow = Math.max(0, cur + added - 3);
+  const ppm = TARGETS[t].bull ? 25 : TARGETS[t].pts;   // bull marks are 25 in both modes
+  const pts = (!isClosed(opp, t) && overflow > 0) ? overflow * ppm : 0;
+  const marks = b.marks.slice(); marks[t] = Math.min(3, cur + added);
+  return { marks, score: b.score + pts };
+}
+function withMarks(b, t, n) { const marks = b.marks.slice(); marks[t] = clamp(n, 0, 3); return { marks, score:b.score }; }
+
+const newGame = (bull = SPLIT) => ({ p:newBoard(), o:newBoard(), darts:3, round:1, bull });
+const pointDiff = g => g.p.score - g.o.score;
+const isOver = g => (allClosed(g.p) && g.p.score >= g.o.score) || (allClosed(g.o) && g.o.score >= g.p.score);
+const isDead = (g, t) => isClosed(g.p, t) && isClosed(g.o, t);
+const openForMe = (g, t) => isClosed(g.p, t) && !isClosed(g.o, t);
+const openForOpp = (g, t) => isClosed(g.o, t) && !isClosed(g.p, t);
+
+const MPR_ALL = Array.from({ length:17 }, (_, i) => (i + 4) * 0.25);
+function tierLabel(m) {
+  if (m < 1.50) return "Developing League";
+  if (m < 2.25) return "Intermediate Soft-Tip";
+  if (m < 3.00) return "Advanced / Top Local";
+  if (m < 3.75) return "Regional Master";
+  if (m < 4.50) return "National Pro";
+  return "World Champion Tier";
+}
+
+// ---- Skill profile ----
+const distCache = new Map();
+function forMpr(mpr) {
+  const c = clamp(mpr, 1, 5);
+  if (distCache.has(c)) return distCache.get(c);
+  const t = (c - 1) / 4, mpd = c / 3;
+  const pT = 0.015 + 0.345 * (t * t * 0.65 + t * 0.35);
+  const pD = 0.030 + 0.075 * t;
+  const pS = clamp(mpd - 3 * pT - 2 * pD, 0.05, 0.70);
+  const pM = Math.max(0, 1 - pT - pD - pS);
+  const pIB = clamp(0.04 + 0.26 * (t * t * 0.5 + t * 0.5), 0.02, 0.35);
+  const pOB = clamp(0.14 + 0.32 * t, 0.10, 0.50);
+  const d = { mpr:c, pT, pD, pS, pM, pIB, pOB, empd: 3 * pT + 2 * pD + pS };
+  distCache.set(c, d);
+  return d;
+}
+function expMarksOn(d, t, bull) {
+  if (!TARGETS[t].bull) return d.empd;
+  return bull === SPLIT ? 2 * d.pIB + d.pOB : 2 * (d.pIB + d.pOB);
+}
+function sampleThrow(d, t, bull, rnd) {
+  const r = rnd(), T = TARGETS[t];
+  if (T.bull) {
+    if (bull === SPLIT) {
+      if (r < d.pIB) return { marks:2, ring:"DBull (50)" };
+      if (r < d.pIB + d.pOB) return { marks:1, ring:"SBull (25)" };
+      return { marks:0, ring:"Miss" };
+    }
+    return r < d.pIB + d.pOB ? { marks:2, ring:"Full Bull (50)" } : { marks:0, ring:"Miss" };
+  }
+  if (r < d.pT) return { marks:3, ring:"T" + T.short };
+  if (r < d.pT + d.pD) return { marks:2, ring:"D" + T.short };
+  if (r < d.pT + d.pD + d.pS) return { marks:1, ring:"S" + T.short };
+  return { marks:0, ring:"Miss" };
+}
+
+// Seeded RNG (mulberry32) so simulator runs are repeatable.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---- Strategy engine ----
+function recommendedCushion(oppMpr, remaining) {
+  if (remaining <= 1) return 0;
+  const base = Math.round(16 + oppMpr * 8);
+  const mult = remaining >= 5 ? 1.10 : remaining >= 3 ? 1.0 : 0.65;
+  return Math.round((base * mult) / 5) * 5;
+}
+
+function scoreTarget(t, g, dist, oppDist, myMpr, oppMpr, cushion, diff, unclosed) {
+  const me = g.p, opp = g.o, T = TARGETS[t], bull = g.bull;
+  const myMarks = marksOn(me, t), oppMarks = marksOn(opp, t);
+  const need = Math.max(0, 3 - myMarks);
+  const exp = expMarksOn(dist, t, bull);
+
+  let expPts = 0;
+  if (isClosed(me, t) && !isClosed(opp, t)) expPts = exp * T.pts;
+  else if (!isClosed(me, t) && !isClosed(opp, t)) expPts = Math.max(0, (exp * g.darts - need) / g.darts) * T.pts;
+
+  const aim = T.bull && bull === FULL ? "Center Bull (50)" : T.bull ? "Double Bull (50)"
+    : myMpr < 1.60 ? `Fat Single ${T.short} (Safe)` : `Triple ${T.short}`;
+  const rec = (action, priority, pts, headline, reasoning) =>
+    ({ t, aim, action, priority, exp, expPts:pts, headline, reasoning });
+
+  // 1. Immediate win
+  if (unclosed === 1 && !isClosed(me, t) && diff >= 0)
+    return rec("CLOSE_TO_WIN", 1000 + (4 - need) * 10, 0, `Close ${T.label} to WIN`,
+      `You lead by ${diff} pts and only need ${need} mark(s) on ${T.label} to end the leg.`);
+
+  // 2. Trailing on points
+  if (diff < 0) {
+    const deficit = -diff;
+    if (isClosed(opp, t) && !isClosed(me, t)) {
+      const threat = expMarksOn(oppDist, t, bull) * T.pts;
+      const pr = 400 + threat * 3 + (3 - need) * 18 + T.pts * 2;
+      return rec("CLOSE_DEFENSE", pr, 0, `Shut Down ${T.label}s`,
+        `Down ${deficit} pts. Opponent has ${T.label}s open (~${f1(threat)} pts/dart threat). Close it (${need} left) to stop the bleeding.`);
+    }
+    if (isClosed(me, t) && !isClosed(opp, t)) {
+      const canCatch = expPts * g.darts >= deficit * 0.7;
+      const pr = 365 + expPts * 4.8 + (T.pts >= 18 ? 65 : 0) + (canCatch ? 60 : 0);
+      return rec("CATCH_UP_POINT", pr, expPts, `Score on ${T.label}s`,
+        `Down ${deficit} pts, but ${T.label} is your open lane (~${f1(expPts)} pts/dart). Erase the deficit before they close it.`);
+    }
+  }
+
+  // 3. Ahead or tied with an open scoring lane
+  if (isClosed(me, t) && !isClosed(opp, t)) {
+    const raceOk = closedCount(me) > closedCount(opp) && T.pts >= 18 && oppMarks <= 1;
+    const needMore = diff < cushion && raceOk;
+    const pr = needMore ? 330 + expPts * 4.5 + T.pts * 2 - oppMarks * 15 : 140 + expPts * 1.2;
+    const why = needMore
+      ? `Lead is ${diff} pts (target cushion: ${cushion} vs ${f2(oppMpr)} MPR). Hammer ${T.label}s to build a commanding lead.`
+      : `You already hold a ${diff}-pt cushion (goal: ${cushion}). Only point here if you want extra insurance.`;
+    return rec("POINT_PRESSURE", pr, expPts, needMore ? `Point on ${T.label}s` : `Insurance on ${T.label}s`, why);
+  }
+
+  // 4. Open / advance
+  const openVal = !T.bull ? T.pts : (bull === FULL && myMpr >= 2.25 ? 18 : 14);
+  const pr = 200 + openVal * 3 + myMarks * 35 + (isClosed(opp, t) ? 20 : oppMarks * 6) + exp * 20;
+  const status = isClosed(opp, t) ? `Opponent already closed ${T.label} — close it (${need} left) to neutralize.`
+    : myMarks > 0 ? `You have ${myMarks}/3 on ${T.label} (${need} to close). Finish it and gain initiative.`
+    : `Highest-value live target (${T.pts} pts). Open it to dictate the pace.`;
+  return rec("OPEN_TARGET", pr, expPts, myMarks === 0 ? `Open ${T.label}s` : `Close ${T.label}s (${need} left)`, status);
+}
+
+function candidates(g, myMpr, oppMpr) {
+  const dist = forMpr(myMpr), oppDist = forMpr(oppMpr);
+  const unclosed = IDX.filter(t => !isClosed(g.p, t)).length;
+  const cushion = recommendedCushion(oppMpr, unclosed);
+  const diff = pointDiff(g);
+  const list = IDX.filter(t => !isDead(g, t))
+    .map(t => scoreTarget(t, g, dist, oppDist, myMpr, oppMpr, cushion, diff, unclosed))
+    .sort((a, b) => b.priority - a.priority);   // stable, like Kotlin's sortedByDescending
+  return { list, cushion, dist };
+}
+
+function analyze(g, myMpr, oppMpr) {
+  const { list, cushion, dist } = candidates(g, myMpr, oppMpr);
+  const primary = list[0] || { t:0, aim:"Triple 20", action:"OPEN_TARGET", priority:100, exp:dist.empd, expPts:0,
+    headline:"Game Complete", reasoning:"All targets are closed." };
+  const alts = list.slice(1, 4);
+  return { primary, alts, cushion, plan: turnPlan(g, primary, alts, myMpr, cushion), note: coachNote(myMpr, oppMpr, g) };
+}
+
+function turnPlan(g, primary, alts, myMpr, cushion) {
+  const plan = [], darts = g.darts, t = primary.t, T = TARGETS[t], need = marksNeeded(g.p, t);
+  if (primary.action === "POINT_PRESSURE" || primary.action === "CATCH_UP_POINT") {
+    plan.push(`All ${darts} dart(s): Stay on ${primary.aim} until you reach ~${cushion}+ pt lead.`);
+    if (alts[0]) plan.push(`Pivot trigger: If opponent is nearly closed or lead exceeds ${cushion}, switch to ${TARGETS[alts[0].t].label}.`);
+    return plan;
+  }
+  if (need >= 1 && need <= darts) {
+    plan.push(`Dart 1${need > 1 ? "-" + need : ""}: Aim ${primary.aim} to close ${T.label} (${need} mark${need > 1 ? "s" : ""} needed).`);
+    const left = darts - need;
+    if (left > 0) {
+      if (!isClosed(g.o, t) && pointDiff(g) < cushion) plan.push(`Remaining ${left} dart(s): Stay on ${T.label} to bank points while opponent is open.`);
+      else if (alts[0]) plan.push(`3rd-Dart Rule: Once ${T.label} closes, immediately shift to ${TARGETS[alts[0].t].label} (${alts[0].headline}).`);
+    }
+  } else {
+    plan.push(`All ${darts} dart(s): Focus on ${primary.aim} to chip away at ${T.label} (${need} marks needed).`);
+  }
+  if (myMpr <= 1.50 && t === 0) plan.push("Low-MPR Tip: Aim center of the fat single 20 wedge — avoiding stray 5s/1s beats forcing triples.");
+  return plan;
+}
+
+function coachNote(myMpr, oppMpr, g) {
+  const gap = myMpr - oppMpr, m = f2(myMpr);
+  if (myMpr < 1.75) return `At ${m} MPR, consistency on single beds wins. Don't chase points past a 45-pt lead; close out cleanly.`;
+  if (myMpr < 2.75) return `At ${m} MPR, use your 3rd dart to start the next number whenever a bed closes, and guard against 2-mark swings.`;
+  if (myMpr < 3.75) return `At ${m} MPR, you can reliably punish unclosed numbers. Build a ${recommendedCushion(oppMpr, 4)}-pt cushion early before locking down.`;
+  return gap >= 0.5
+    ? `World-class tempo (${m} vs ${f2(oppMpr)} MPR): seize 20/19 initiative immediately and suffocate their scoring lanes.`
+    : `Elite shootout (${m} MPR): every missed triple is punished. Keep a ${recommendedCushion(oppMpr, 4)}+ pt buffer and leverage ${BULL_LABEL[g.bull]}.`;
+}
+
+const maxByPts = ts => ts.length ? ts.reduce((a, b) => TARGETS[b].pts > TARGETS[a].pts ? b : a) : undefined;
+
+function chooseTarget(g, myMpr, oppMpr, style = "PRO_OPTIMAL") {
+  if (style === "PRO_OPTIMAL") { const c = candidates(g, myMpr, oppMpr).list; return c.length ? c[0].t : 0; }
+  const me = g.p, opp = g.o;
+  const live = IDX.filter(t => !isDead(g, t));
+  if (!live.length) return 0;
+  const unclosed = IDX.filter(t => !isClosed(me, t));
+  if (unclosed.length === 1 && me.score >= opp.score) return unclosed[0];
+  const mine = live.filter(t => openForMe(g, t));
+  if (style === "STRICT_CLOSER") return unclosed[0] ?? mine[0] ?? live[0];
+  if (style === "AGGRESSIVE_POINTER") return (mine.length && me.score < opp.score + 200) ? maxByPts(mine) : (unclosed[0] ?? live[0]);
+  // CONSERVATIVE
+  if (me.score < opp.score) return maxByPts(live.filter(t => openForOpp(g, t))) ?? maxByPts(mine) ?? unclosed[0];
+  if (mine.length && me.score < opp.score + 40) return maxByPts(mine);
+  return unclosed[0] ?? maxByPts(mine) ?? live[0];
+}
+
+// ---- Simulator ----
+function simulateMatchup(pMpr, oMpr, pStyle, oStyle, bull, games, seed) {
+  const rnd = rng(seed), pD = forMpr(pMpr), oD = forMpr(oMpr);
+  let wins = 0, rounds = 0, pTot = 0, oTot = 0, pMarks = 0, pDarts = 0;
+  for (let gi = 0; gi < games; gi++) {
+    let p = newBoard(), o = newBoard(), round = 1, pTurn = gi % 2 === 0;
+    while (round <= 60) {
+      if (pTurn) {
+        for (let dart = 3; dart >= 1; dart--) {
+          const view = { p, o, darts:dart, round, bull };
+          if (isOver(view)) break;
+          const t = chooseTarget(view, pMpr, oMpr, pStyle);
+          const out = sampleThrow(pD, t, bull, rnd);
+          p = applyHit(p, t, out.marks, o); pMarks += out.marks; pDarts++;
+          if (allClosed(p) && p.score >= o.score) break;
+        }
+        if (allClosed(p) && p.score >= o.score) { wins++; break; }
+      } else {
+        for (let dart = 3; dart >= 1; dart--) {
+          const view = { p:o, o:p, darts:dart, round, bull };
+          if (isOver(view)) break;
+          const t = chooseTarget(view, oMpr, pMpr, oStyle);
+          o = applyHit(o, t, sampleThrow(oD, t, bull, rnd).marks, p);
+          if (allClosed(o) && o.score >= p.score) break;
+        }
+        if (allClosed(o) && o.score >= p.score) break;
+      }
+      pTurn = !pTurn;
+      if (pTurn) round++;
+    }
+    rounds += round; pTot += p.score; oTot += o.score;
+  }
+  return { pMpr, oMpr, pStyle, oStyle, games, wins, winRate: wins / games, avgRounds: rounds / games,
+    avgP: pTot / games, avgO: oTot / games, actualMpr: pDarts ? pMarks / pDarts * 3 : pMpr };
+}
+
+function ladderEntry(mpr, bull, n) {
+  const seed = Math.trunc(mpr * 100);
+  const same = simulateMatchup(mpr, mpr, "PRO_OPTIMAL", "CONSERVATIVE", bull, n, seed);
+  const closer = simulateMatchup(mpr, mpr, "PRO_OPTIMAL", "STRICT_CLOSER", bull, n, seed + 7);
+  const focus = mpr <= 1.50 ? "Fat singles & clean 40-pt lead" : mpr <= 2.25 ? "3rd-dart initiative & 60-pt cushion"
+    : mpr <= 3.00 ? "Punish open beds (80-pt cushion)" : mpr <= 4.00 ? "Aggressive 20/19/Bull tempo (100+ pts)"
+    : "World-class 140+ cushion & zero wasted darts";
+  return { mpr, vsSame: same.winRate, vsCloser: closer.winRate, cushion: recommendedCushion(mpr, 4), rounds: same.avgRounds, focus };
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const GLYPH = ["·", "/", "X", "⊗"];
+const BADGE = { CLOSE_TO_WIN:"var(--green)", CLOSE_DEFENSE:"var(--red)", POINT_PRESSURE:"var(--gold)", CATCH_UP_POINT:"var(--gold)", OPEN_TARGET:"var(--cyan)" };
+
+function boardHtml(g, { editable = false, highlight = null, selected = null, selectable = false } = {}) {
+  const d = pointDiff(g);
+  let h = `<div class="scores">
+    <div><div class="who" style="color:var(--green)">YOU</div><div class="pts" style="color:var(--green)">${g.p.score}</div></div>
+    <div><div class="mid">RD ${g.round}</div><div style="font-size:13px;font-weight:800;color:${d > 0 ? "var(--green)" : d < 0 ? "var(--red)" : "#D1D5DB"}">${d > 0 ? "+" + d : d < 0 ? d : "EVEN"}</div></div>
+    <div><div class="who" style="color:var(--red)">OPPONENT</div><div class="pts" style="color:var(--red)">${g.o.score}</div></div></div>`;
+  for (const t of IDX) {
+    const dead = isDead(g, t);
+    const cell = (b, side, color) => {
+      const m = marksOn(b, t), closed = isClosed(b, t);
+      const bg = !dead && closed ? `background:color-mix(in srgb, ${color} 18%, transparent);` : "";
+      const fg = m === 0 ? "color:rgba(156,163,175,.6)" : `color:${color}`;
+      return `<div class="cell${dead ? " dead" : ""}${editable ? " tap" : ""}" style="${bg}${fg}" ${editable ? `data-cyc="${side},${t}" role="button" aria-label="${side === "p" ? "Your" : "Opponent"} marks on ${TARGETS[t].label}"` : ""}>${GLYPH[m]}</div>`;
+    };
+    const cls = ["num", dead && "dead", highlight === t && "rec", selected === t && highlight !== t && "sel", selectable && "tap"].filter(Boolean).join(" ");
+    h += `<div class="row">${cell(g.p, "p", "var(--green)")}<div class="${cls}" ${selectable ? `data-sel="${t}" role="button"` : ""}>${TARGETS[t].label}</div>${cell(g.o, "o", "var(--red)")}</div>`;
+  }
+  return h;
+}
+
+function adviceHtml(a) {
+  const p = a.primary, c = BADGE[p.action];
+  return `<div class="card advice" style="--badge:${c}">
+    <div class="adv-top"><div class="badge">${TARGETS[p.t].short}</div>
+      <div><span class="chip">${ACTION[p.action].toUpperCase()}</span><div class="adv-h">${esc(p.headline)}</div><div class="aim">Aim: ${esc(p.aim)}</div></div></div>
+    <p class="reason">${esc(p.reasoning)}</p>
+    ${a.plan.length ? `<div class="plan"><b>TURN PLAN</b><ul>${a.plan.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : ""}
+    ${a.alts.length ? `<div class="alts">Alternatives: ${a.alts.map(x => `${TARGETS[x.t].label} (${ACTION[x.action]})`).join("  |  ")}</div>` : ""}
+    <div class="coach">${esc(a.note)}</div></div>`;
+}
+
+function mprControl(el, label, color, get, set) {
+  el.innerHTML = `<div class="mpr" style="--acc:${color}"><div class="mpr-top">
+    <div><div class="mpr-l">${label}</div><div class="mpr-tier" style="color:${color}"></div></div>
+    <div class="mpr-ctl"><button aria-label="Decrease MPR" style="color:${color}">−</button><span class="mpr-v" style="color:${color}"></span><button aria-label="Increase MPR" style="color:${color}">+</button></div></div>
+    <input type="range" min="0" max="16" step="1" aria-label="${label}"></div>`;
+  const [dec, inc] = el.querySelectorAll("button"), range = el.querySelector("input");
+  const sync = () => { const m = get(); el.querySelector(".mpr-v").textContent = f2(m) + " MPR"; el.querySelector(".mpr-tier").textContent = tierLabel(m); range.value = Math.round((m - 1) / 0.25); };
+  dec.onclick = () => { set(Math.max(1, get() - 0.25)); sync(); };
+  inc.onclick = () => { set(Math.min(5, get() + 0.25)); sync(); };
+  range.oninput = () => { set(clamp(1 + Number(range.value) * 0.25, 1, 5)); sync(); };
+  sync();
+}
+
+function bullToggle(el, get, set) {
+  const draw = () => { el.innerHTML = [SPLIT, FULL].map(m => `<button class="${get() === m ? "on" : ""}" data-m="${m}">${BULL_LABEL[m]}</button>`).join(""); };
+  el.onclick = e => { const b = e.target.closest("button"); if (b) { set(b.dataset.m); draw(); } };
+  draw();
+}
+
+// ---- Advisor ----
+const adv = { g: newGame(), my: 2.5, opp: 2.5 };
+function renderAdvisor() {
+  const a = analyze(adv.g, adv.my, adv.opp);
+  $("adv-advice").innerHTML = adviceHtml(a);
+  $("adv-board").innerHTML = boardHtml(adv.g, { editable:true, highlight:a.primary.t });
+  $("adv-darts").innerHTML = [3, 2, 1].map(d => `<button class="${adv.g.darts === d ? "on" : ""}" data-d="${d}">${d}</button>`).join("");
+}
+$("adv-board").onclick = e => {
+  const c = e.target.closest("[data-cyc]"); if (!c) return;
+  const [side, t] = c.dataset.cyc.split(","); const ti = +t, b = adv.g[side];
+  adv.g = { ...adv.g, [side]: withMarks(b, ti, (marksOn(b, ti) + 1) % 4) };
+  renderAdvisor();
+};
+document.querySelectorAll("[data-adj]").forEach(b => b.onclick = () => {
+  const [side, d] = b.dataset.adj.split(","); const brd = adv.g[side];
+  adv.g = { ...adv.g, [side]: { marks: brd.marks, score: Math.max(0, brd.score + Number(d)) } };
+  renderAdvisor();
+});
+$("adv-darts").onclick = e => { const b = e.target.closest("button"); if (b) { adv.g = { ...adv.g, darts: +b.dataset.d }; renderAdvisor(); } };
+$("adv-reset").onclick = () => { adv.g = newGame(adv.g.bull); renderAdvisor(); };
+bullToggle($("adv-bull"), () => adv.g.bull, m => { adv.g = { ...adv.g, bull: m }; renderAdvisor(); });
+mprControl($("adv-mpr-me"), "Your skill level", "var(--green)", () => adv.my, m => { adv.my = m; renderAdvisor(); });
+mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp, m => { adv.opp = m; renderAdvisor(); });
+
+// ---- VS Bot ----
+const botRnd = rng(Date.now() & 0x7fffffff);
+const freshBot = (prev = {}) => ({
+  g: newGame(prev.g ? prev.g.bull : SPLIT), botMpr: prev.botMpr ?? 2.5, coachMpr: prev.coachMpr ?? 2.5,
+  coach: prev.coach ?? true, sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
+});
+let bot = freshBot();
+
+function renderBot() {
+  const g = bot.g, a = analyze(g, bot.coachMpr, bot.botMpr), over = isOver(g);
+  const live = bot.darts ? bot.marks / bot.darts * 3 : 0;
+  $("bot-sub").textContent = `Your live MPR: ${f2(live)} • Darts left: ${g.darts}`;
+  $("bot-board").innerHTML = boardHtml(g, { highlight: bot.coach ? a.primary.t : bot.sel, selected: bot.sel, selectable:true });
+  const T = TARGETS[bot.sel];
+  $("bot-log-on").textContent = `Log dart on ${T.label}`;
+  const btns = [["Miss", 0, "var(--card2)", "#D1D5DB"], [T.bull ? "25" : "Single", 1, "var(--cyan)"], [T.bull ? "50" : "Double", 2, "var(--green)"]];
+  if (!T.bull) btns.push(["Triple", 3, "var(--gold)"]);
+  $("bot-pad").style.setProperty("--n", btns.length);
+  $("bot-pad").innerHTML = btns.map(([l, m, bg, fg]) => `<button data-m="${m}" style="background:${bg}${fg ? ";color:" + fg : ""}" ${over ? "disabled" : ""}>${l}</button>`).join("");
+  $("bot-coach-t").classList.toggle("on", bot.coach);
+  $("bot-advice").innerHTML = bot.coach && !over ? adviceHtml(a) : "";
+  $("bot-feed").innerHTML = bot.log.map(s => `<li class="${s.includes("WIN") ? "win" : ""}">${esc(s)}</li>`).join("");
+}
+
+function botTurn(g) {
+  const d = forMpr(bot.botMpr); let b = g.o; const human = g.p, hits = [];
+  for (let dart = 3; dart >= 1; dart--) {
+    const view = { p:b, o:human, darts:dart, round:g.round, bull:g.bull };
+    if (isOver(view)) break;
+    const t = chooseTarget(view, bot.botMpr, bot.coachMpr, "PRO_OPTIMAL");
+    const out = sampleThrow(d, t, g.bull, botRnd);
+    b = applyHit(b, t, out.marks, human); hits.push(out.ring);
+    if (allClosed(b) && b.score >= human.score) break;
+  }
+  const won = allClosed(b) && b.score >= human.score;
+  const ng = { ...g, o:b, darts:3, round: won ? g.round : g.round + 1 };
+  const logs = [`Bot (${f2(bot.botMpr)}): ${hits.join(", ")} -> ${b.score} pts`];
+  if (isOver(ng)) logs.unshift(`BOT WINS in Round ${g.round}!`);
+  return [ng, logs];
+}
+
+function throwDart(marks) {
+  const g = bot.g; if (isOver(g)) return;
+  const t = bot.sel, T = TARGETS[t], m = T.bull && marks > 2 ? 2 : marks;
+  const p = applyHit(g.p, t, m, g.o), left = g.darts - 1;
+  const hit = m === 0 ? "Miss" : m === 1 ? (T.bull ? "SBull" : "S" + T.short) : m === 2 ? (T.bull ? "DBull" : "D" + T.short) : "T" + T.short;
+  let ng = { ...g, p, darts: left > 0 ? left : 3 };
+  let log = [`You: ${hit} (Score: ${p.score})`, ...bot.log].slice(0, 12);
+  bot.darts++; bot.marks += m;
+  if (isOver(ng)) log = [`YOU WIN in Round ${g.round}!`, ...log];
+  else if (left === 0) { const [bg, bl] = botTurn(ng); ng = bg; log = [...bl, ...log].slice(0, 12); }
+  bot.g = ng; bot.log = log;
+  renderBot();
+}
+
+$("bot-board").onclick = e => { const s = e.target.closest("[data-sel]"); if (s) { bot.sel = +s.dataset.sel; renderBot(); } };
+$("bot-pad").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) throwDart(+b.dataset.m); };
+$("bot-coach-t").onclick = () => { bot.coach = !bot.coach; renderBot(); };
+$("bot-reset").onclick = () => { bot = freshBot(bot); renderBot(); };
+bullToggle($("bot-bull"), () => bot.g.bull, m => { bot.g = { ...bot.g, bull: m }; renderBot(); });
+mprControl($("bot-mpr-bot"), "Bot difficulty", "var(--red)", () => bot.botMpr, m => { bot.botMpr = m; renderBot(); });
+mprControl($("bot-mpr-coach"), "Coach assumes your MPR", "var(--green)", () => bot.coachMpr, m => { bot.coachMpr = m; renderBot(); });
+
+// ---- Simulator ----
+const sim = { p: 2.75, o: 2.75, bull: SPLIT, games: 400, busy: false };
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+function setBar(frac) { const bar = $("sim-bar"); bar.hidden = frac == null; if (frac != null) bar.firstElementChild.style.width = Math.round(frac * 100) + "%"; }
+function setBusy(b) { sim.busy = b; $("sim-run").disabled = b; $("sim-ladder").disabled = b; }
+
+async function runComparison() {
+  if (sim.busy) return; setBusy(true); setBar(0);
+  const { p, o, bull, games } = sim, out = [];
+  for (let i = 0; i < STYLE_ORDER.length; i++) {
+    await nextFrame();
+    out.push(simulateMatchup(p, o, STYLE_ORDER[i], "CONSERVATIVE", bull, games, 100 + i));
+    setBar((i + 1) / STYLE_ORDER.length);
+  }
+  $("sim-out").innerHTML = `<div class="h2">Strategy Showdown (${f2(p)} vs ${f2(o)} MPR)</div>` + out.map(s => {
+    const pro = s.pStyle === "PRO_OPTIMAL", w = s.winRate * 100;
+    return `<div class="res${pro ? " pro" : ""}"><div class="res-top"><span class="res-n" style="color:${pro ? "var(--green)" : "var(--ink)"}">${STYLES[s.pStyle].label}</span>
+      <span class="res-w" style="color:${w >= 50 ? "var(--green)" : "var(--red)"}">${f1(w)}% WIN</span></div>
+      <div class="res-d">${STYLES[s.pStyle].desc}</div>
+      <div class="res-s"><span>Avg rounds: ${f1(s.avgRounds)}</span><span style="color:var(--gold)">Avg score: ${f0(s.avgP)} - ${f0(s.avgO)}</span></div></div>`;
+  }).join("");
+  setBar(null); setBusy(false);
+}
+
+async function runLadder() {
+  if (sim.busy) return; setBusy(true); setBar(0);
+  const bull = sim.bull, rows = [];
+  for (let i = 0; i < MPR_ALL.length; i++) {
+    await nextFrame();
+    rows.push(ladderEntry(MPR_ALL[i], bull, 250));
+    setBar((i + 1) / MPR_ALL.length);
+  }
+  $("sim-lad").innerHTML = `<div class="h2" style="color:var(--gold)">1.00 to 5.00 MPR Pro Ladder (0.25 steps)</div>
+    <p class="sub" style="margin:-4px 0 10px">Pro Optimal win rate vs a same-MPR Closer, and the recommended point cushion</p>` +
+    rows.map(r => `<div class="res lad"><div class="res-top"><span class="res-n">${f2(r.mpr)} MPR • ${tierLabel(r.mpr)}</span>
+      <span style="color:var(--gold);font-weight:800;font-size:13px;white-space:nowrap">Cushion: +${r.cushion}</span></div>
+      <div class="res-s" style="margin-top:4px"><span style="color:var(--green)">Win vs Closer: ${f1(r.vsCloser * 100)}%</span><span style="color:var(--cyan)">Avg ${f1(r.rounds)} rds</span></div>
+      <div class="res-d" style="margin:2px 0 0">Focus: ${r.focus}</div></div>`).join("");
+  setBar(null); setBusy(false);
+}
+
+mprControl($("sim-mpr-me"), "Your MPR", "var(--green)", () => sim.p, m => { sim.p = m; });
+mprControl($("sim-mpr-opp"), "Opponent MPR (Conservative baseline)", "var(--red)", () => sim.o, m => { sim.o = m; });
+bullToggle($("sim-bull"), () => sim.bull, m => { sim.bull = m; });
+$("sim-run").onclick = runComparison;
+$("sim-ladder").onclick = runLadder;
+
+// ---- Playbook ----
+const PLAYBOOK = [
+  ["1. The World-Champion Blueprint (Taylor & Krcmar)", "var(--gold)", [
+    "Aggressive Pointing Early, Clinical Closing Late: Never rush to close all numbers with a 0-point lead. Seize 20s or 19s early and build a commanding point cushion before locking down.",
+    "The Point Deficit Rule: The instant you fall behind on points, STOP pointing on low numbers and shut down your opponent's highest open scoring lane (20 > 19 > 18 > Bull).",
+    "The 3rd-Dart Efficiency Rule: If Dart 1 or 2 closes a number and you already hold your point cushion, immediately shift Dart 3 to the next live target (e.g., 19 or 18) to steal initiative."]],
+  ["2. Soft-Tip Bullseye Dynamics", "var(--green)", [
+    "Split Bull (25/50): Outer bull is 1 mark (25 pts) and inner bull is 2 marks (50 pts). Treat Bull as a mid-to-late closer unless you're trailing and 20–18 are dead.",
+    "Full Bull (50/50): Every bull hit is 2 marks (50 pts) on a huge 15.5\" soft-tip target. Above 2.25 MPR, Full Bull becomes a premier tempo weapon — never leave it open for a 4.00+ MPR opponent."]],
+  ["3. Dynamic Point Cushion by Opponent MPR", "var(--cyan)", [
+    "1.00 – 1.75 MPR Opponent: Aim for a 35–50 pt cushion. Opponents rarely drop 3+ marks in a turn, so closing cleanly beats over-pointing.",
+    "2.00 – 2.75 MPR Opponent: Build a 60–80 pt cushion. Guard against 2-mark swings on 20s/19s.",
+    "3.00 – 3.75 MPR Opponent: Build an 85–110 pt cushion. Leaving an open 20 costs 60–120 pts in one visit.",
+    "4.00 – 5.00 MPR Opponent: Build a 115–140+ pt cushion. World-class soft-tip pros average 1.3–1.7 marks per dart and erase small leads in a single turn."]],
+  ["4. Climbing the 1.00 to 5.00 MPR Ladder", "var(--red)", [
+    "1.00 – 1.50 MPR: Aim at the fat single bed, not the thin triple wire. Avoid stray misses into 5/1.",
+    "1.75 – 2.50 MPR: Master the 3rd-dart pivot and start tracking your opponent's open scoring threats.",
+    "2.75 – 3.75 MPR: Punish every unclosed bed immediately; use 19s/18s as cover shots when 20s are blocked.",
+    "4.00 – 5.00 MPR: Zero wasted darts. Maintain relentless scoreboard pressure and control the Bullseye."]],
+];
+$("pb").innerHTML = PLAYBOOK.map(([t, c, items]) => `<div class="card"><h3 style="color:${c}">${t}</h3><ul>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("");
+
+// ---- Tabs (remembered in the URL hash so links and Back work) ----
+const TABS = ["advisor", "bot", "sim", "book"];
+function showTab(name) {
+  if (!TABS.includes(name)) name = "advisor";
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("on", s.id === "t-" + name));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  window.scrollTo(0, 0);
+}
+document.querySelector("nav").onclick = e => { const b = e.target.closest("button"); if (b) location.hash = b.dataset.tab; };
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+renderAdvisor();
+renderBot();
+showTab(location.hash.slice(1));
+runComparison();   // the app runs the showdown on launch too
+</script>
+</body>
+</html>

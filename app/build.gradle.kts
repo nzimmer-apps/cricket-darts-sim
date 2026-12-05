@@ -6,13 +6,18 @@ plugins {
 
 android {
   namespace = "com.nzimmer.cricketdartssim"
-  compileSdk = 36
+  // Compose 1.13 (BOM 2026.11.01) needs API 37.1 to compile against. targetSdk stays 36.
+  compileSdk {
+    version = release(37) { minorApiLevel = 1 }
+  }
   defaultConfig {
     applicationId = "com.nzimmer.cricketdartssim"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI sets VERSION_CODE to the build number so each APK installs over the last one (.github/workflows/apk.yml).
+    val build = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+    versionCode = build
+    versionName = "1.0.$build"
   }
 
   buildTypes {
