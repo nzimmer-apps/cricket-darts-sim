@@ -4,7 +4,10 @@ name: Deploy site
 #   https://nzimmer-apps.github.io/cricket-darts-sim/                      download page (site/index.html)
 #   https://nzimmer-apps.github.io/cricket-darts-sim/cricketsim.apk        newest main release
 #   https://nzimmer-apps.github.io/cricket-darts-sim/dev/cricketsim-dev.apk newest dev pre-release
-#   https://nzimmer-apps.github.io/cricket-darts-sim/app/                  web version of the app (site/app/)
+#   https://nzimmer-apps.github.io/cricket-darts-sim/app/                  web version (main's site/app/)
+#   https://nzimmer-apps.github.io/cricket-darts-sim/dev/app/              web version (dev's site/app/)
+# Every run builds both branches (like DartStats), so it doesn't matter which branch started it:
+# dev never replaces main's page or web app. Until main has a site/ folder, the root uses dev's.
 # The page only shows the buttons for APKs that exist. Build APK starts this after each release.
 
 on:
@@ -29,10 +32,20 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          path: dev
 
       - name: Assemble site
         run: |
           R="$GITHUB_REPOSITORY"
+          # main's site at the root; dev's before main has one (first release not merged yet).
+          ROOT=main/site
+          [ -f "$ROOT/index.html" ] || ROOT=dev/site
           mkdir -p _site/dev
           # Release tags: v1.0.N from main, dev-v1.0.N from dev. Newest first.
           gh api "repos/$R/releases?per_page=100" --jq '.[].tag_name' > tags.txt || true
@@ -41,9 +54,9 @@ jobs:
           if [ -n "$MAIN_TAG" ]; then gh release download "$MAIN_TAG" -p cricketsim.apk -D _site --repo "$R"; fi
           if [ -n "$DEV_TAG" ]; then gh release download "$DEV_TAG" -p cricketsim.apk -O _site/dev/cricketsim-dev.apk --repo "$R"; fi
           # Fill in versions and drop the buttons for APKs that don't exist yet.
-          MAIN_V="${MAIN_TAG#v}" DEV_V="${DEV_TAG#dev-v}" python3 - <<'EOF'
+          ROOT="$ROOT" MAIN_V="${MAIN_TAG#v}" DEV_V="${DEV_TAG#dev-v}" python3 - <<'EOF'
           import os, re
-          s = open('site/index.html', encoding='utf-8').read()
+          s = open(os.environ['ROOT'] + '/index.html', encoding='utf-8').read()
           for key, v in (('MAIN', os.environ['MAIN_V']), ('DEV', os.environ['DEV_V'])):
               if v:
                   s = s.replace('{{%s_VERSION}}' % key, v)
@@ -53,7 +66,8 @@ jobs:
               s = s.replace('<!--NONE-->', '<p class="none">No build yet. Check back soon.</p>')
           open('_site/index.html', 'w', encoding='utf-8').write(s)
           EOF
-          cp -r site/app _site/app
+          cp -r "$ROOT/app" _site/app
+          if [ -d dev/site/app ]; then cp -r dev/site/app _site/dev/app; fi
           touch _site/.nojekyll
           find _site | sort
 
