@@ -548,7 +548,19 @@ function bullToggle(el, get, set) {
 }
 
 // ---- Advisor ----
-const adv = { g: newGame(), my: 2.5, opp: 2.5 };
+// Settings remembered between visits (MPR, bull mode, coach) in this browser.
+const PREFS_KEY = "cricket-sim-settings";
+const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } })();
+const mprPref = (v, d) => typeof v === "number" && v >= 1 && v <= 5 ? v : d;
+const bullPref = v => v === FULL ? FULL : SPLIT;
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ advMy: adv.my, advOpp: adv.opp, advBull: adv.g.bull,
+      botMpr: bot.botMpr, coachMpr: bot.coachMpr, coach: bot.coach, botBull: bot.g.bull, simP: sim.p, simO: sim.o, simBull: sim.bull }));
+  } catch { /* private mode or storage full: settings just aren't kept */ }
+}
+
+const adv = { g: newGame(bullPref(prefs.advBull)), my: mprPref(prefs.advMy, 2.5), opp: mprPref(prefs.advOpp, 2.5) };
 function renderAdvisor() {
   const a = analyze(adv.g, adv.my, adv.opp);
   $("adv-advice").innerHTML = adviceHtml(a);
@@ -568,9 +580,9 @@ document.querySelectorAll("[data-adj]").forEach(b => b.onclick = () => {
 });
 $("adv-darts").onclick = e => { const b = e.target.closest("button"); if (b) { adv.g = { ...adv.g, darts: +b.dataset.d }; renderAdvisor(); } };
 $("adv-reset").onclick = () => { adv.g = newGame(adv.g.bull); renderAdvisor(); };
-bullToggle($("adv-bull"), () => adv.g.bull, m => { adv.g = { ...adv.g, bull: m }; renderAdvisor(); });
-mprControl($("adv-mpr-me"), "Your skill level", "var(--green)", () => adv.my, m => { adv.my = m; renderAdvisor(); });
-mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp, m => { adv.opp = m; renderAdvisor(); });
+bullToggle($("adv-bull"), () => adv.g.bull, m => { adv.g = { ...adv.g, bull: m }; renderAdvisor(); savePrefs(); });
+mprControl($("adv-mpr-me"), "Your skill level", "var(--green)", () => adv.my, m => { adv.my = m; renderAdvisor(); savePrefs(); });
+mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp, m => { adv.opp = m; renderAdvisor(); savePrefs(); });
 
 // ---- VS Bot ----
 const botRnd = rng(Date.now() & 0x7fffffff);
@@ -578,7 +590,8 @@ const freshBot = (prev = {}) => ({
   g: newGame(prev.g ? prev.g.bull : SPLIT), botMpr: prev.botMpr ?? 2.5, coachMpr: prev.coachMpr ?? 2.5,
   coach: prev.coach ?? true, sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
 });
-let bot = freshBot();
+let bot = freshBot({ g: newGame(bullPref(prefs.botBull)), botMpr: mprPref(prefs.botMpr, 2.5),
+  coachMpr: mprPref(prefs.coachMpr, 2.5), coach: typeof prefs.coach === "boolean" ? prefs.coach : true });
 
 function renderBot() {
   const g = bot.g, a = analyze(g, bot.coachMpr, bot.botMpr), over = isOver(g);
@@ -629,14 +642,14 @@ function throwDart(marks) {
 
 $("bot-board").onclick = e => { const s = e.target.closest("[data-sel]"); if (s) { bot.sel = +s.dataset.sel; renderBot(); } };
 $("bot-pad").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) throwDart(+b.dataset.m); };
-$("bot-coach-t").onclick = () => { bot.coach = !bot.coach; renderBot(); };
+$("bot-coach-t").onclick = () => { bot.coach = !bot.coach; renderBot(); savePrefs(); };
 $("bot-reset").onclick = () => { bot = freshBot(bot); renderBot(); };
-bullToggle($("bot-bull"), () => bot.g.bull, m => { bot.g = { ...bot.g, bull: m }; renderBot(); });
-mprControl($("bot-mpr-bot"), "Bot difficulty", "var(--red)", () => bot.botMpr, m => { bot.botMpr = m; renderBot(); });
-mprControl($("bot-mpr-coach"), "Coach assumes your MPR", "var(--green)", () => bot.coachMpr, m => { bot.coachMpr = m; renderBot(); });
+bullToggle($("bot-bull"), () => bot.g.bull, m => { bot.g = { ...bot.g, bull: m }; renderBot(); savePrefs(); });
+mprControl($("bot-mpr-bot"), "Bot difficulty", "var(--red)", () => bot.botMpr, m => { bot.botMpr = m; renderBot(); savePrefs(); });
+mprControl($("bot-mpr-coach"), "Coach assumes your MPR", "var(--green)", () => bot.coachMpr, m => { bot.coachMpr = m; renderBot(); savePrefs(); });
 
 // ---- Simulator ----
-const sim = { p: 2.75, o: 2.75, bull: SPLIT, games: 400, busy: false };
+const sim = { p: mprPref(prefs.simP, 2.75), o: mprPref(prefs.simO, 2.75), bull: bullPref(prefs.simBull), games: 400, busy: false };
 const nextFrame = () => new Promise(r => setTimeout(r, 0));
 function setBar(frac) { const bar = $("sim-bar"); bar.hidden = frac == null; if (frac != null) bar.firstElementChild.style.width = Math.round(frac * 100) + "%"; }
 function setBusy(b) { sim.busy = b; $("sim-run").disabled = b; $("sim-ladder").disabled = b; }
@@ -676,9 +689,9 @@ async function runLadder() {
   setBar(null); setBusy(false);
 }
 
-mprControl($("sim-mpr-me"), "Your MPR", "var(--green)", () => sim.p, m => { sim.p = m; });
-mprControl($("sim-mpr-opp"), "Opponent MPR (Conservative baseline)", "var(--red)", () => sim.o, m => { sim.o = m; });
-bullToggle($("sim-bull"), () => sim.bull, m => { sim.bull = m; });
+mprControl($("sim-mpr-me"), "Your MPR", "var(--green)", () => sim.p, m => { sim.p = m; savePrefs(); });
+mprControl($("sim-mpr-opp"), "Opponent MPR (Conservative baseline)", "var(--red)", () => sim.o, m => { sim.o = m; savePrefs(); });
+bullToggle($("sim-bull"), () => sim.bull, m => { sim.bull = m; savePrefs(); });
 $("sim-run").onclick = runComparison;
 $("sim-ladder").onclick = runLadder;
 

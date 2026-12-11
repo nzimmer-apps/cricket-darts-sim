@@ -1,9 +1,12 @@
 package com.nzimmer.cricketdartssim.ui
 
+import android.app.Application
 import android.content.Context
 import android.net.Uri
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nzimmer.cricketdartssim.data.SavedSettings
+import com.nzimmer.cricketdartssim.data.SettingsStore
 import com.nzimmer.cricketdartssim.domain.BullMode
 import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketSimulator
@@ -62,21 +65,72 @@ data class SimulatorUiState(
     val isRunningLadder: Boolean = false
 )
 
-class CricketViewModel : ViewModel() {
+class CricketViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _advisorState = MutableStateFlow(AdvisorUiState())
+    private val settingsStore = SettingsStore(
+        application.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+    )
+    private val saved = settingsStore.load()
+
+    private val _advisorState = MutableStateFlow(
+        CricketGameState(bullMode = saved.advisorBullMode).let { gs ->
+            AdvisorUiState(
+                gameState = gs,
+                myMpr = saved.advisorMyMpr,
+                opponentMpr = saved.advisorOpponentMpr,
+                advice = ProStrategyEngine.analyze(gs, saved.advisorMyMpr, saved.advisorOpponentMpr)
+            )
+        }
+    )
     val advisorState: StateFlow<AdvisorUiState> = _advisorState.asStateFlow()
 
-    private val _botState = MutableStateFlow(BotMatchUiState())
+    private val _botState = MutableStateFlow(
+        CricketGameState(bullMode = saved.botBullMode).let { gs ->
+            BotMatchUiState(
+                gameState = gs,
+                botMpr = saved.botMpr,
+                coachMpr = saved.coachMpr,
+                showLiveCoach = saved.showLiveCoach,
+                coachAdvice = ProStrategyEngine.analyze(gs, saved.coachMpr, saved.botMpr)
+            )
+        }
+    )
     val botState: StateFlow<BotMatchUiState> = _botState.asStateFlow()
 
-    private val _simState = MutableStateFlow(SimulatorUiState())
+    private val _simState = MutableStateFlow(
+        SimulatorUiState(
+            playerMpr = saved.simPlayerMpr,
+            opponentMpr = saved.simOpponentMpr,
+            bullMode = saved.simBullMode
+        )
+    )
     val simState: StateFlow<SimulatorUiState> = _simState.asStateFlow()
 
     private val rng = Random(System.currentTimeMillis())
 
     init {
         runStrategyComparison()
+    }
+
+    /** Remembers MPR, bull mode and coach settings for the next launch. */
+    private fun saveSettings() {
+        val a = _advisorState.value
+        val b = _botState.value
+        val s = _simState.value
+        settingsStore.save(
+            SavedSettings(
+                advisorMyMpr = a.myMpr,
+                advisorOpponentMpr = a.opponentMpr,
+                advisorBullMode = a.gameState.bullMode,
+                botMpr = b.botMpr,
+                coachMpr = b.coachMpr,
+                showLiveCoach = b.showLiveCoach,
+                botBullMode = b.gameState.bullMode,
+                simPlayerMpr = s.playerMpr,
+                simOpponentMpr = s.opponentMpr,
+                simBullMode = s.bullMode
+            )
+        )
     }
 
     // --- Advisor & OCR Actions ---
@@ -123,6 +177,7 @@ class CricketViewModel : ViewModel() {
                 advice = ProStrategyEngine.analyze(current.gameState, pMpr, oMpr)
             )
         }
+        saveSettings()
     }
 
     fun setAdvisorDartsRemaining(darts: Int) {
@@ -143,6 +198,7 @@ class CricketViewModel : ViewModel() {
                 advice = ProStrategyEngine.analyze(updated, current.myMpr, current.opponentMpr)
             )
         }
+        saveSettings()
     }
 
     fun resetAdvisorBoard() {
@@ -198,6 +254,7 @@ class CricketViewModel : ViewModel() {
                 coachAdvice = ProStrategyEngine.analyze(current.gameState, current.coachMpr, mpr)
             )
         }
+        saveSettings()
     }
 
     fun setCoachMpr(mpr: Double) {
@@ -207,10 +264,12 @@ class CricketViewModel : ViewModel() {
                 coachAdvice = ProStrategyEngine.analyze(current.gameState, mpr, current.botMpr)
             )
         }
+        saveSettings()
     }
 
     fun toggleLiveCoach() {
         _botState.update { it.copy(showLiveCoach = !it.showLiveCoach) }
+        saveSettings()
     }
 
     fun setBotBullMode(bullMode: BullMode) {
@@ -221,6 +280,7 @@ class CricketViewModel : ViewModel() {
                 coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr)
             )
         }
+        saveSettings()
     }
 
     fun throwPlayerDart(marks: Int) {
@@ -348,6 +408,7 @@ class CricketViewModel : ViewModel() {
                 bullMode = bullMode ?: it.bullMode
             )
         }
+        saveSettings()
     }
 
     fun runStrategyComparison() {
