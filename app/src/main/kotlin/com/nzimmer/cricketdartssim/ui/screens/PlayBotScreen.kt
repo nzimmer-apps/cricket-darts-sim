@@ -20,8 +20,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nzimmer.cricketdartssim.domain.MprLevels
+import com.nzimmer.cricketdartssim.domain.MprTest
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
 import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
 import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
@@ -181,6 +184,19 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
             }
         }
 
+        // Find my MPR: short solo test that sets the coach (and optionally the bot) level
+        item {
+            MprTestCard(
+                open = state.mprTestOpen,
+                rounds = state.mprTestRounds,
+                onOpen = { viewModel.openMprTest() },
+                onClose = { viewModel.closeMprTest() },
+                onLog = { viewModel.logMprTestRound(it) },
+                onUndo = { viewModel.undoMprTestRound() },
+                onApply = { viewModel.applyMprTest(it) }
+            )
+        }
+
         // Bot & Bull Settings
         item {
             Card(
@@ -229,6 +245,107 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MprTestCard(
+    open: Boolean,
+    rounds: List<Int>,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    onLog: (Int) -> Unit,
+    onUndo: () -> Unit,
+    onApply: (alsoBot: Boolean) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardDark),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Find my MPR", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    Text(
+                        "Throw ${MprTest.ROUNDS} rounds at 15–20 and bull, tap the marks you hit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+                if (open) {
+                    TextButton(onClick = onClose) { Text("Cancel") }
+                } else {
+                    OutlinedButton(onClick = onOpen) { Text("Start test") }
+                }
+            }
+            if (!open) return@Column
+
+            if (rounds.isNotEmpty()) {
+                Text(
+                    "Rounds: ${rounds.joinToString("  ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1)
+                )
+            }
+            if (rounds.size < MprTest.ROUNDS) {
+                Text(
+                    "Round ${rounds.size + 1} of ${MprTest.ROUNDS}: how many marks?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PointGold
+                )
+                for (row in listOf(0..4, 5..MprTest.MAX_MARKS_PER_ROUND)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (marks in row) {
+                            Button(
+                                onClick = { onLog(marks) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 8.dp)
+                            ) { Text("$marks", color = Color.White, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+                if (rounds.isNotEmpty()) {
+                    TextButton(onClick = onUndo) { Text("Undo last round") }
+                }
+            } else {
+                val mpr = MprTest.mpr(rounds)
+                val level = MprTest.toLevel(mpr)
+                Text(
+                    "Your MPR: ${MprLevels.format(mpr)} • ${MprLevels.tierLabel(level)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = WinGreen
+                )
+                Text(
+                    "Use ${MprLevels.format(level)} for the coach (your level) and as the bot's difficulty?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onApply(true) },
+                        colors = ButtonDefaults.buttonColors(containerColor = WinGreen),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Coach & bot", color = Color.Black, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { onApply(false) }, modifier = Modifier.weight(1f)) { Text("Coach only") }
+                }
+                TextButton(onClick = onUndo) { Text("Undo last round") }
             }
         }
     }
