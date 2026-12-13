@@ -8,6 +8,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Added
+- VS Bot coach review: at the end of a leg, shows how often you aimed where the Pro Coach said, plus your 3 biggest deviations with the coach's reason (Android, I-001).
 - Remembers MPR, bull mode and coach settings between launches (Advisor, VS Bot, Simulator), on Android and on the web app (I-005).
 - Web version of the app at `/app/` on the Pages site (`site/app/index.html`): Advisor (tap-in board), VS Bot, Simulator and Playbook, with the strategy engine ported to JavaScript. The Android APK is unchanged.
 - Automatic APK builds (`apk.yml`): every push to `main` or `dev` makes a numbered release that installs over the last one, signed with the shared fixed key.

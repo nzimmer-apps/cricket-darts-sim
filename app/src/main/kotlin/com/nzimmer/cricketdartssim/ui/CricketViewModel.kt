@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.nzimmer.cricketdartssim.data.SavedSettings
 import com.nzimmer.cricketdartssim.data.SettingsStore
 import com.nzimmer.cricketdartssim.domain.BullMode
+import com.nzimmer.cricketdartssim.domain.CoachDartRecord
+import com.nzimmer.cricketdartssim.domain.CoachReview
+import com.nzimmer.cricketdartssim.domain.CoachReviewer
 import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketSimulator
 import com.nzimmer.cricketdartssim.domain.CricketTarget
@@ -48,8 +51,12 @@ data class BotMatchUiState(
     val selectedTarget: CricketTarget = CricketTarget.T20,
     val turnLog: List<String> = listOf("New Soft-Tip Cricket leg started. Your throw!"),
     val playerDartsThrown: Int = 0,
-    val playerMarksTotal: Int = 0
+    val playerMarksTotal: Int = 0,
+    val coachRecords: List<CoachDartRecord> = emptyList()
 ) {
+    val coachReview: CoachReview
+        get() = CoachReviewer.review(coachRecords)
+
     val playerActualMpr: Double
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
 }
@@ -292,6 +299,8 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             val clampedMarks = if (target.isBull && marks > 2) 2 else marks
             val nextPlayer = gs.player.applyHit(target, clampedMarks, gs.opponent, gs.bullMode)
             val newDartsLeft = gs.dartsRemaining - 1
+            val coachRecords = current.coachRecords +
+                CoachReviewer.record(current.coachAdvice, target, gs.round, 4 - gs.dartsRemaining)
             val hitText = when (clampedMarks) {
                 0 -> "Miss"
                 1 -> if (target.isBull) "SBull" else "S${target.shortLabel}"
@@ -311,6 +320,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = listOf("YOU WIN in Round ${gs.round}!") + newLog,
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachRecords = coachRecords,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }
@@ -325,6 +335,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = botLogs.take(12),
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachRecords = coachRecords,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             } else {
@@ -333,6 +344,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = newLog,
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    coachRecords = coachRecords,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }
