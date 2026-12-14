@@ -40,6 +40,14 @@ data class AdvisorUiState(
     val isScanning: Boolean = false
 )
 
+/** What one player dart changed, so it can be undone until the bot's turn starts. */
+data class PlayerDartSnapshot(
+    val gameState: CricketGameState,
+    val turnLog: List<String>,
+    val playerDartsThrown: Int,
+    val playerMarksTotal: Int
+)
+
 data class BotMatchUiState(
     val gameState: CricketGameState = CricketGameState(),
     val botMpr: Double = 2.50,
@@ -51,8 +59,27 @@ data class BotMatchUiState(
     val playerDartsThrown: Int = 0,
     val playerMarksTotal: Int = 0,
     val mprTestOpen: Boolean = false,
-    val mprTestRounds: List<Int> = emptyList()
+    val mprTestRounds: List<Int> = emptyList(),
+    val undoStack: List<PlayerDartSnapshot> = emptyList()
 ) {
+    val canUndo: Boolean
+        get() = undoStack.isNotEmpty()
+
+    fun snapshot() = PlayerDartSnapshot(gameState, turnLog, playerDartsThrown, playerMarksTotal)
+
+    /** Puts back the state from before the player's last dart (no-op when there is nothing to undo). */
+    fun undoLastDart(): BotMatchUiState {
+        val last = undoStack.lastOrNull() ?: return this
+        return copy(
+            gameState = last.gameState,
+            turnLog = last.turnLog,
+            playerDartsThrown = last.playerDartsThrown,
+            playerMarksTotal = last.playerMarksTotal,
+            undoStack = undoStack.dropLast(1),
+            coachAdvice = ProStrategyEngine.analyze(last.gameState, coachMpr, botMpr)
+        )
+    }
+
     val playerActualMpr: Double
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
 }
@@ -319,10 +346,16 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             val updated = current.gameState.copy(bullMode = bullMode)
             current.copy(
                 gameState = updated,
-                coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr)
+                coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr),
+                undoStack = emptyList()
             )
         }
         saveSettings()
+    }
+
+    /** Takes back the player's last dart of this turn (the stack is cleared once the bot throws). */
+    fun undoLastDart() {
+        _botState.update { it.undoLastDart() }
     }
 
     fun throwPlayerDart(marks: Int) {
@@ -331,6 +364,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             if (gs.isGameOver || gs.currentTurn != PlayerSide.PLAYER) return@update current
 
             val target = current.selectedTarget
+            val undo = current.undoStack + current.snapshot()
             val clampedMarks = if (target.isBull && marks > 2) 2 else marks
             val nextPlayer = gs.player.applyHit(target, clampedMarks, gs.opponent, gs.bullMode)
             val newDartsLeft = gs.dartsRemaining - 1
@@ -353,6 +387,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = listOf("YOU WIN in Round ${gs.round}!") + newLog,
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    undoStack = undo,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }
@@ -367,6 +402,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = botLogs.take(12),
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    undoStack = emptyList(),
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             } else {
@@ -375,6 +411,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     turnLog = newLog,
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
+                    undoStack = undo,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }

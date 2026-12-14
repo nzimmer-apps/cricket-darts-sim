@@ -152,6 +152,11 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                             ) { Text("Triple", color = Color.Black, fontWeight = FontWeight.Bold) }
                         }
                     }
+                    TextButton(
+                        onClick = { viewModel.undoLastDart() },
+                        enabled = state.canUndo,
+                        modifier = Modifier.align(Alignment.End)
+                    ) { Text("Undo last dart") }
                 }
             }
         }
