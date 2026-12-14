@@ -12,6 +12,7 @@ import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketSimulator
 import com.nzimmer.cricketdartssim.domain.CricketTarget
 import com.nzimmer.cricketdartssim.domain.MprLadderEntry
+import com.nzimmer.cricketdartssim.domain.MprTest
 import com.nzimmer.cricketdartssim.domain.PlayerBoardState
 import com.nzimmer.cricketdartssim.domain.PlayerSide
 import com.nzimmer.cricketdartssim.domain.ProStrategyEngine
@@ -48,7 +49,9 @@ data class BotMatchUiState(
     val selectedTarget: CricketTarget = CricketTarget.T20,
     val turnLog: List<String> = listOf("New Soft-Tip Cricket leg started. Your throw!"),
     val playerDartsThrown: Int = 0,
-    val playerMarksTotal: Int = 0
+    val playerMarksTotal: Int = 0,
+    val mprTestOpen: Boolean = false,
+    val mprTestRounds: List<Int> = emptyList()
 ) {
     val playerActualMpr: Double
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
@@ -262,6 +265,45 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             current.copy(
                 coachMpr = mpr,
                 coachAdvice = ProStrategyEngine.analyze(current.gameState, mpr, current.botMpr)
+            )
+        }
+        saveSettings()
+    }
+
+    // --- Find my MPR test ---
+
+    fun openMprTest() {
+        _botState.update { it.copy(mprTestOpen = true, mprTestRounds = emptyList()) }
+    }
+
+    fun closeMprTest() {
+        _botState.update { it.copy(mprTestOpen = false, mprTestRounds = emptyList()) }
+    }
+
+    fun logMprTestRound(marks: Int) {
+        _botState.update { current ->
+            if (current.mprTestRounds.size >= MprTest.ROUNDS) current
+            else current.copy(mprTestRounds = current.mprTestRounds + marks.coerceIn(0, MprTest.MAX_MARKS_PER_ROUND))
+        }
+    }
+
+    fun undoMprTestRound() {
+        _botState.update { it.copy(mprTestRounds = it.mprTestRounds.dropLast(1)) }
+    }
+
+    /** Uses the finished test's MPR (rounded to a supported level) for the coach, and for the bot too if [alsoBot]. */
+    fun applyMprTest(alsoBot: Boolean) {
+        val rounds = _botState.value.mprTestRounds
+        if (rounds.size < MprTest.ROUNDS) return
+        val level = MprTest.toLevel(MprTest.mpr(rounds))
+        _botState.update { current ->
+            val bot = if (alsoBot) level else current.botMpr
+            current.copy(
+                coachMpr = level,
+                botMpr = bot,
+                coachAdvice = ProStrategyEngine.analyze(current.gameState, level, bot),
+                mprTestOpen = false,
+                mprTestRounds = emptyList()
             )
         }
         saveSettings()
