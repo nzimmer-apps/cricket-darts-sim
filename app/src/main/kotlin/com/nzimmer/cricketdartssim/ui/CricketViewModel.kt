@@ -15,6 +15,7 @@ import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketSimulator
 import com.nzimmer.cricketdartssim.domain.CricketTarget
 import com.nzimmer.cricketdartssim.domain.MprLadderEntry
+import com.nzimmer.cricketdartssim.domain.MprTest
 import com.nzimmer.cricketdartssim.domain.PlayerBoardState
 import com.nzimmer.cricketdartssim.domain.PlayerSide
 import com.nzimmer.cricketdartssim.domain.ProStrategyEngine
@@ -42,6 +43,15 @@ data class AdvisorUiState(
     val isScanning: Boolean = false
 )
 
+/** What one player dart changed, so it can be undone until the bot's turn starts. */
+data class PlayerDartSnapshot(
+    val gameState: CricketGameState,
+    val turnLog: List<String>,
+    val playerDartsThrown: Int,
+    val playerMarksTotal: Int,
+    val coachRecords: List<CoachDartRecord> = emptyList()
+)
+
 data class BotMatchUiState(
     val gameState: CricketGameState = CricketGameState(),
     val botMpr: Double = 2.50,
@@ -52,10 +62,32 @@ data class BotMatchUiState(
     val turnLog: List<String> = listOf("New Soft-Tip Cricket leg started. Your throw!"),
     val playerDartsThrown: Int = 0,
     val playerMarksTotal: Int = 0,
-    val coachRecords: List<CoachDartRecord> = emptyList()
+    val coachRecords: List<CoachDartRecord> = emptyList(),
+    val mprTestOpen: Boolean = false,
+    val mprTestRounds: List<Int> = emptyList(),
+    val undoStack: List<PlayerDartSnapshot> = emptyList()
 ) {
     val coachReview: CoachReview
         get() = CoachReviewer.review(coachRecords)
+
+    val canUndo: Boolean
+        get() = undoStack.isNotEmpty()
+
+    fun snapshot() = PlayerDartSnapshot(gameState, turnLog, playerDartsThrown, playerMarksTotal, coachRecords)
+
+    /** Puts back the state from before the player's last dart (no-op when there is nothing to undo). */
+    fun undoLastDart(): BotMatchUiState {
+        val last = undoStack.lastOrNull() ?: return this
+        return copy(
+            gameState = last.gameState,
+            turnLog = last.turnLog,
+            playerDartsThrown = last.playerDartsThrown,
+            playerMarksTotal = last.playerMarksTotal,
+            coachRecords = last.coachRecords,
+            undoStack = undoStack.dropLast(1),
+            coachAdvice = ProStrategyEngine.analyze(last.gameState, coachMpr, botMpr)
+        )
+    }
 
     val playerActualMpr: Double
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
@@ -274,6 +306,45 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         saveSettings()
     }
 
+    // --- Find my MPR test ---
+
+    fun openMprTest() {
+        _botState.update { it.copy(mprTestOpen = true, mprTestRounds = emptyList()) }
+    }
+
+    fun closeMprTest() {
+        _botState.update { it.copy(mprTestOpen = false, mprTestRounds = emptyList()) }
+    }
+
+    fun logMprTestRound(marks: Int) {
+        _botState.update { current ->
+            if (current.mprTestRounds.size >= MprTest.ROUNDS) current
+            else current.copy(mprTestRounds = current.mprTestRounds + marks.coerceIn(0, MprTest.MAX_MARKS_PER_ROUND))
+        }
+    }
+
+    fun undoMprTestRound() {
+        _botState.update { it.copy(mprTestRounds = it.mprTestRounds.dropLast(1)) }
+    }
+
+    /** Uses the finished test's MPR (rounded to a supported level) for the coach, and for the bot too if [alsoBot]. */
+    fun applyMprTest(alsoBot: Boolean) {
+        val rounds = _botState.value.mprTestRounds
+        if (rounds.size < MprTest.ROUNDS) return
+        val level = MprTest.toLevel(MprTest.mpr(rounds))
+        _botState.update { current ->
+            val bot = if (alsoBot) level else current.botMpr
+            current.copy(
+                coachMpr = level,
+                botMpr = bot,
+                coachAdvice = ProStrategyEngine.analyze(current.gameState, level, bot),
+                mprTestOpen = false,
+                mprTestRounds = emptyList()
+            )
+        }
+        saveSettings()
+    }
+
     fun toggleLiveCoach() {
         _botState.update { it.copy(showLiveCoach = !it.showLiveCoach) }
         saveSettings()
@@ -284,10 +355,16 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             val updated = current.gameState.copy(bullMode = bullMode)
             current.copy(
                 gameState = updated,
-                coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr)
+                coachAdvice = ProStrategyEngine.analyze(updated, current.coachMpr, current.botMpr),
+                undoStack = emptyList()
             )
         }
         saveSettings()
+    }
+
+    /** Takes back the player's last dart of this turn (the stack is cleared once the bot throws). */
+    fun undoLastDart() {
+        _botState.update { it.undoLastDart() }
     }
 
     fun throwPlayerDart(marks: Int) {
@@ -296,6 +373,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             if (gs.isGameOver || gs.currentTurn != PlayerSide.PLAYER) return@update current
 
             val target = current.selectedTarget
+            val undo = current.undoStack + current.snapshot()
             val clampedMarks = if (target.isBull && marks > 2) 2 else marks
             val nextPlayer = gs.player.applyHit(target, clampedMarks, gs.opponent, gs.bullMode)
             val newDartsLeft = gs.dartsRemaining - 1
@@ -321,6 +399,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
                     coachRecords = coachRecords,
+                    undoStack = undo,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }
@@ -336,6 +415,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
                     coachRecords = coachRecords,
+                    undoStack = emptyList(),
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             } else {
@@ -345,6 +425,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                     playerDartsThrown = current.playerDartsThrown + 1,
                     playerMarksTotal = current.playerMarksTotal + clampedMarks,
                     coachRecords = coachRecords,
+                    undoStack = undo,
                     coachAdvice = ProStrategyEngine.analyze(updatedGs, current.coachMpr, current.botMpr)
                 )
             }
