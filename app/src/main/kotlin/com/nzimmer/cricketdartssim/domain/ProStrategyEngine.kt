@@ -26,7 +26,9 @@ data class StrategyAdvice(
     val alternatives: List<TargetRecommendation>,
     val turnPlan: List<String>,
     val dynamicCushionTarget: Int,
-    val mprCoachingNote: String
+    val mprCoachingNote: String,
+    /** Every live target, best first (primary included). */
+    val ranked: List<TargetRecommendation> = emptyList()
 )
 
 object ProStrategyEngine {
@@ -148,7 +150,8 @@ object ProStrategyEngine {
             alternatives = alternatives,
             turnPlan = turnPlan,
             dynamicCushionTarget = cushion,
-            mprCoachingNote = coachingNote
+            mprCoachingNote = coachingNote,
+            ranked = candidates
         )
     }
 
