@@ -189,6 +189,46 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
             }
         }
 
+        // Post-match coach review
+        val review = state.coachReview
+        if (state.gameState.isGameOver && review.dartsRecorded > 0) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CardElevated),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Coach Review", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        Text(
+                            "Followed coach ${review.followedPercent}% (${review.dartsFollowed}/${review.dartsRecorded} darts)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (review.followedPercent >= 70) WinGreen else PointGold
+                        )
+                        if (review.biggestDeviations.isEmpty()) {
+                            Text("You aimed where the coach said on every dart.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                        } else {
+                            Text("Biggest deviations", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                            review.biggestDeviations.forEach { d ->
+                                Column {
+                                    Text(
+                                        "R${d.round} dart ${d.dartNumber}: you aimed ${d.aimed.label}, coach said ${d.recommendedRing}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                    Text(d.reasoning, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Find my MPR: short solo test that sets the coach (and optionally the bot) level
         item {
             MprTestCard(
