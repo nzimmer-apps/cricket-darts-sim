@@ -18,10 +18,12 @@ import com.nzimmer.cricketdartssim.domain.MprLadderEntry
 import com.nzimmer.cricketdartssim.domain.MprTest
 import com.nzimmer.cricketdartssim.domain.PlayerBoardState
 import com.nzimmer.cricketdartssim.domain.PlayerSide
+import com.nzimmer.cricketdartssim.domain.QuizQuestion
 import com.nzimmer.cricketdartssim.domain.ProStrategyEngine
 import com.nzimmer.cricketdartssim.domain.SimulationSummary
 import com.nzimmer.cricketdartssim.domain.SkillProfile
 import com.nzimmer.cricketdartssim.domain.StrategyAdvice
+import com.nzimmer.cricketdartssim.domain.StrategyQuiz
 import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ocr.ScoreboardOcrParser
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,7 @@ data class BotMatchUiState(
     val gameState: CricketGameState = CricketGameState(),
     val botMpr: Double = 2.50,
     val coachMpr: Double = 2.50,
+    val botStyle: StrategyStyle = StrategyStyle.PRO_OPTIMAL,
     val showLiveCoach: Boolean = true,
     val coachAdvice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
     val selectedTarget: CricketTarget = CricketTarget.T20,
@@ -91,6 +94,18 @@ data class BotMatchUiState(
 
     val playerActualMpr: Double
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
+}
+
+/** "What's the throw?" drill on the Playbook tab. Session score only, nothing saved. */
+data class QuizUiState(
+    val question: QuizQuestion,
+    val picked: CricketTarget? = null,
+    val answered: Int = 0,
+    val correct: Int = 0,
+    val streak: Int = 0
+) {
+    val revealed: Boolean get() = picked != null
+    val matched: Boolean get() = picked == question.answer
 }
 
 data class SimulatorUiState(
@@ -129,6 +144,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 gameState = gs,
                 botMpr = saved.botMpr,
                 coachMpr = saved.coachMpr,
+                botStyle = saved.botStyle,
                 showLiveCoach = saved.showLiveCoach,
                 coachAdvice = ProStrategyEngine.analyze(gs, saved.coachMpr, saved.botMpr)
             )
@@ -147,8 +163,38 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
     private val rng = Random(System.currentTimeMillis())
 
+    // Quiz spots use your Advisor MPRs and bull mode.
+    private fun newQuizQuestion(previous: QuizQuestion?): QuizQuestion {
+        val a = _advisorState.value
+        return StrategyQuiz.next(a.myMpr, a.opponentMpr, a.gameState.bullMode, rng, previous?.scenario)
+    }
+
+    private val _quizState = MutableStateFlow(QuizUiState(newQuizQuestion(null)))
+    val quizState: StateFlow<QuizUiState> = _quizState.asStateFlow()
+
     init {
         runStrategyComparison()
+    }
+
+    fun answerQuiz(target: CricketTarget) {
+        _quizState.update { q ->
+            if (q.revealed || target !in q.question.choices) return@update q
+            val hit = StrategyQuiz.isCorrect(q.question, target)
+            q.copy(
+                picked = target,
+                answered = q.answered + 1,
+                correct = q.correct + if (hit) 1 else 0,
+                streak = if (hit) q.streak + 1 else 0
+            )
+        }
+    }
+
+    fun nextQuizQuestion() {
+        _quizState.update { it.copy(question = newQuizQuestion(it.question), picked = null) }
+    }
+
+    fun resetQuizScore() {
+        _quizState.update { QuizUiState(newQuizQuestion(it.question)) }
     }
 
     /** Remembers MPR, bull mode and coach settings for the next launch. */
@@ -165,6 +211,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 coachMpr = b.coachMpr,
                 showLiveCoach = b.showLiveCoach,
                 botBullMode = b.gameState.bullMode,
+                botStyle = b.botStyle,
                 simPlayerMpr = s.playerMpr,
                 simOpponentMpr = s.opponentMpr,
                 simBullMode = s.bullMode
@@ -306,6 +353,11 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         saveSettings()
     }
 
+    fun setBotStyle(style: StrategyStyle) {
+        _botState.update { it.copy(botStyle = style) }
+        saveSettings()
+    }
+
     // --- Find my MPR test ---
 
     fun openMprTest() {
@@ -406,7 +458,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
             // If turn ended (3 darts thrown), run Bot's 3-dart turn immediately
             if (newDartsLeft == 0) {
-                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr)
+                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr, current.botStyle)
                 updatedGs = botResult.first
                 val botLogs = botResult.second + newLog
                 current.copy(
@@ -435,7 +487,8 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
     private fun executeBotTurn(
         gs: CricketGameState,
         botMpr: Double,
-        playerMpr: Double
+        playerMpr: Double,
+        style: StrategyStyle
     ): Pair<CricketGameState, List<String>> {
         val dist = SkillProfile.forMpr(botMpr)
         var botBoard = gs.opponent
@@ -452,7 +505,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 bullMode = gs.bullMode
             )
             if (botView.isGameOver) break
-            val target = ProStrategyEngine.chooseTarget(botView, botMpr, playerMpr, StrategyStyle.PRO_OPTIMAL)
+            val target = ProStrategyEngine.chooseTarget(botView, botMpr, playerMpr, style)
             val outcome = dist.sampleThrow(target, gs.bullMode, rng)
             botBoard = botBoard.applyHit(target, outcome.marks, humanBoard, gs.bullMode)
             hits.add(outcome.ringLabel)
@@ -481,6 +534,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 gameState = fresh,
                 botMpr = current.botMpr,
                 coachMpr = current.coachMpr,
+                botStyle = current.botStyle,
                 showLiveCoach = current.showLiveCoach,
                 coachAdvice = ProStrategyEngine.analyze(fresh, current.coachMpr, current.botMpr)
             )
