@@ -68,7 +68,7 @@ fun MainNavigation(cricketViewModel: CricketViewModel = viewModel()) {
                 0 -> AdvisorScreen(cricketViewModel)
                 1 -> PlayBotScreen(cricketViewModel)
                 2 -> SimulatorScreen(cricketViewModel)
-                3 -> PlaybookScreen()
+                3 -> PlaybookScreen(cricketViewModel)
             }
         }
     }
