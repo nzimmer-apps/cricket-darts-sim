@@ -56,6 +56,7 @@ data class BotMatchUiState(
     val gameState: CricketGameState = CricketGameState(),
     val botMpr: Double = 2.50,
     val coachMpr: Double = 2.50,
+    val botStyle: StrategyStyle = StrategyStyle.PRO_OPTIMAL,
     val showLiveCoach: Boolean = true,
     val coachAdvice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
     val selectedTarget: CricketTarget = CricketTarget.T20,
@@ -129,6 +130,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 gameState = gs,
                 botMpr = saved.botMpr,
                 coachMpr = saved.coachMpr,
+                botStyle = saved.botStyle,
                 showLiveCoach = saved.showLiveCoach,
                 coachAdvice = ProStrategyEngine.analyze(gs, saved.coachMpr, saved.botMpr)
             )
@@ -165,6 +167,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 coachMpr = b.coachMpr,
                 showLiveCoach = b.showLiveCoach,
                 botBullMode = b.gameState.bullMode,
+                botStyle = b.botStyle,
                 simPlayerMpr = s.playerMpr,
                 simOpponentMpr = s.opponentMpr,
                 simBullMode = s.bullMode
@@ -306,6 +309,11 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         saveSettings()
     }
 
+    fun setBotStyle(style: StrategyStyle) {
+        _botState.update { it.copy(botStyle = style) }
+        saveSettings()
+    }
+
     // --- Find my MPR test ---
 
     fun openMprTest() {
@@ -406,7 +414,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
             // If turn ended (3 darts thrown), run Bot's 3-dart turn immediately
             if (newDartsLeft == 0) {
-                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr)
+                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr, current.botStyle)
                 updatedGs = botResult.first
                 val botLogs = botResult.second + newLog
                 current.copy(
@@ -435,7 +443,8 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
     private fun executeBotTurn(
         gs: CricketGameState,
         botMpr: Double,
-        playerMpr: Double
+        playerMpr: Double,
+        style: StrategyStyle
     ): Pair<CricketGameState, List<String>> {
         val dist = SkillProfile.forMpr(botMpr)
         var botBoard = gs.opponent
@@ -452,7 +461,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 bullMode = gs.bullMode
             )
             if (botView.isGameOver) break
-            val target = ProStrategyEngine.chooseTarget(botView, botMpr, playerMpr, StrategyStyle.PRO_OPTIMAL)
+            val target = ProStrategyEngine.chooseTarget(botView, botMpr, playerMpr, style)
             val outcome = dist.sampleThrow(target, gs.bullMode, rng)
             botBoard = botBoard.applyHit(target, outcome.marks, humanBoard, gs.bullMode)
             hits.add(outcome.ringLabel)
@@ -481,6 +490,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 gameState = fresh,
                 botMpr = current.botMpr,
                 coachMpr = current.coachMpr,
+                botStyle = current.botStyle,
                 showLiveCoach = current.showLiveCoach,
                 coachAdvice = ProStrategyEngine.analyze(fresh, current.coachMpr, current.botMpr)
             )

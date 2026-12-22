@@ -162,6 +162,7 @@
   <div class="card stack" id="mpr-test"></div>
   <div class="card stack">
     <div id="bot-mpr-bot"></div>
+    <div><div class="mpr-l">Bot style</div><div class="seg" id="bot-style" style="margin-top:6px"></div><p class="sub" id="bot-style-d"></p></div>
     <div id="bot-mpr-coach"></div>
     <div class="seg" id="bot-bull"></div>
   </div>
@@ -558,7 +559,7 @@ const bullPref = v => v === FULL ? FULL : SPLIT;
 function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ advMy: adv.my, advOpp: adv.opp, advBull: adv.g.bull,
-      botMpr: bot.botMpr, coachMpr: bot.coachMpr, coach: bot.coach, botBull: bot.g.bull, simP: sim.p, simO: sim.o, simBull: sim.bull }));
+      botMpr: bot.botMpr, coachMpr: bot.coachMpr, coach: bot.coach, botBull: bot.g.bull, botStyle: bot.style, simP: sim.p, simO: sim.o, simBull: sim.bull }));
   } catch { /* private mode or storage full: settings just aren't kept */ }
 }
 
@@ -590,10 +591,11 @@ mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp
 const botRnd = rng(Date.now() & 0x7fffffff);
 const freshBot = (prev = {}) => ({
   g: newGame(prev.g ? prev.g.bull : SPLIT), botMpr: prev.botMpr ?? 2.5, coachMpr: prev.coachMpr ?? 2.5,
-  coach: prev.coach ?? true, sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
+  coach: prev.coach ?? true, style: prev.style ?? "PRO_OPTIMAL", sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
 });
 let bot = freshBot({ g: newGame(bullPref(prefs.botBull)), botMpr: mprPref(prefs.botMpr, 2.5),
-  coachMpr: mprPref(prefs.coachMpr, 2.5), coach: typeof prefs.coach === "boolean" ? prefs.coach : true });
+  coachMpr: mprPref(prefs.coachMpr, 2.5), coach: typeof prefs.coach === "boolean" ? prefs.coach : true,
+  style: STYLE_ORDER.includes(prefs.botStyle) ? prefs.botStyle : "PRO_OPTIMAL" });
 
 function renderBot() {
   const g = bot.g, a = analyze(g, bot.coachMpr, bot.botMpr), over = isOver(g);
@@ -616,7 +618,7 @@ function botTurn(g) {
   for (let dart = 3; dart >= 1; dart--) {
     const view = { p:b, o:human, darts:dart, round:g.round, bull:g.bull };
     if (isOver(view)) break;
-    const t = chooseTarget(view, bot.botMpr, bot.coachMpr, "PRO_OPTIMAL");
+    const t = chooseTarget(view, bot.botMpr, bot.coachMpr, bot.style);
     const out = sampleThrow(d, t, g.bull, botRnd);
     b = applyHit(b, t, out.marks, human); hits.push(out.ring);
     if (allClosed(b) && b.score >= human.score) break;
@@ -652,6 +654,14 @@ function botMprControls() {
   mprControl($("bot-mpr-coach"), "Coach assumes your MPR", "var(--green)", () => bot.coachMpr, m => { bot.coachMpr = m; renderBot(); savePrefs(); });
 }
 botMprControls();
+// Bot style: which of the engine's 4 strategies the bot plays (saved with the other VS Bot settings).
+const STYLE_SHORT = { PRO_OPTIMAL:"Pro Optimal", AGGRESSIVE_POINTER:"Pointer", STRICT_CLOSER:"Closer", CONSERVATIVE:"Conservative" };
+function drawBotStyle() {
+  $("bot-style").innerHTML = STYLE_ORDER.map(s => `<button class="${bot.style === s ? "on" : ""}" data-s="${s}" aria-pressed="${bot.style === s}">${STYLE_SHORT[s]}</button>`).join("");
+  $("bot-style-d").textContent = `${STYLES[bot.style].label}: ${STYLES[bot.style].desc}`;
+}
+$("bot-style").onclick = e => { const b = e.target.closest("button"); if (b) { bot.style = b.dataset.s; drawBotStyle(); savePrefs(); } };
+drawBotStyle();
 
 // ---- Find my MPR: 7 solo rounds, tap the marks hit each round, then use the result for the coach (and bot) ----
 const TEST_ROUNDS = 7, TEST_MAX_MARKS = 9;
