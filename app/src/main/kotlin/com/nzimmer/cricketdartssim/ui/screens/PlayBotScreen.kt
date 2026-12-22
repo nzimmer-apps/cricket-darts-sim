@@ -1,5 +1,6 @@
 package com.nzimmer.cricketdartssim.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,11 +31,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nzimmer.cricketdartssim.domain.MprLevels
 import com.nzimmer.cricketdartssim.domain.MprTest
+import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
 import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
 import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
@@ -258,6 +263,10 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                         onMprChange = { viewModel.setBotMpr(it) },
                         accentColor = ThreatRed
                     )
+                    BotStyleSelector(
+                        style = state.botStyle,
+                        onSelect = { viewModel.setBotStyle(it) }
+                    )
                     MprSelector(
                         label = "Coach Assumes Your MPR",
                         mpr = state.coachMpr,
@@ -393,5 +402,46 @@ private fun MprTestCard(
                 TextButton(onClick = onUndo) { Text("Undo last round") }
             }
         }
+    }
+}
+
+private val StrategyStyle.shortLabel: String
+    get() = when (this) {
+        StrategyStyle.PRO_OPTIMAL -> "Pro Optimal"
+        StrategyStyle.AGGRESSIVE_POINTER -> "Pointer"
+        StrategyStyle.STRICT_CLOSER -> "Closer"
+        StrategyStyle.CONSERVATIVE -> "Conservative"
+    }
+
+/** Which of the engine's 4 strategies the bot plays (saved with the other VS Bot settings). */
+@Composable
+private fun BotStyleSelector(style: StrategyStyle, onSelect: (StrategyStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Bot Style", style = MaterialTheme.typography.labelMedium, color = Color(0xFFCBD5E1))
+        StrategyStyle.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { s ->
+                    val selected = s == style
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(s) },
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else CardElevated,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = s.shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Text("${style.label}: ${style.description}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
     }
 }

@@ -2,6 +2,7 @@ package com.nzimmer.cricketdartssim
 
 import com.nzimmer.cricketdartssim.data.SettingsStore
 import com.nzimmer.cricketdartssim.domain.BullMode
+import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,5 +25,12 @@ class SettingsStoreTest {
         assertEquals(BullMode.FULL_BULL, SettingsStore.bullOrDefault("FULL_BULL", BullMode.SPLIT_BULL))
         assertEquals(BullMode.SPLIT_BULL, SettingsStore.bullOrDefault("nope", BullMode.SPLIT_BULL))
         assertEquals(BullMode.SPLIT_BULL, SettingsStore.bullOrDefault(null, BullMode.SPLIT_BULL))
+    }
+
+    @Test
+    fun botStyleReadsByNameElseProOptimal() {
+        assertEquals(StrategyStyle.STRICT_CLOSER, SettingsStore.styleOrDefault("STRICT_CLOSER", StrategyStyle.PRO_OPTIMAL))
+        assertEquals(StrategyStyle.PRO_OPTIMAL, SettingsStore.styleOrDefault("nope", StrategyStyle.PRO_OPTIMAL))
+        assertEquals(StrategyStyle.PRO_OPTIMAL, SettingsStore.styleOrDefault(null, StrategyStyle.PRO_OPTIMAL))
     }
 }

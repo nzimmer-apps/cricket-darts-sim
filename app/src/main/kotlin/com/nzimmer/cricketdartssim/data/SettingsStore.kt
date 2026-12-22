@@ -2,6 +2,7 @@ package com.nzimmer.cricketdartssim.data
 
 import android.content.SharedPreferences
 import com.nzimmer.cricketdartssim.domain.BullMode
+import com.nzimmer.cricketdartssim.domain.StrategyStyle
 
 /** MPR, bull mode and coach settings remembered between launches. */
 data class SavedSettings(
@@ -12,6 +13,7 @@ data class SavedSettings(
     val coachMpr: Double = 2.50,
     val showLiveCoach: Boolean = true,
     val botBullMode: BullMode = BullMode.SPLIT_BULL,
+    val botStyle: StrategyStyle = StrategyStyle.PRO_OPTIMAL,
     val simPlayerMpr: Double = 2.75,
     val simOpponentMpr: Double = 2.75,
     val simBullMode: BullMode = BullMode.SPLIT_BULL
@@ -30,6 +32,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             coachMpr = mpr("coachMpr", d.coachMpr),
             showLiveCoach = prefs.getBoolean("showLiveCoach", d.showLiveCoach),
             botBullMode = bull("botBullMode", d.botBullMode),
+            botStyle = styleOrDefault(prefs.getString("botStyle", null), d.botStyle),
             simPlayerMpr = mpr("simPlayerMpr", d.simPlayerMpr),
             simOpponentMpr = mpr("simOpponentMpr", d.simOpponentMpr),
             simBullMode = bull("simBullMode", d.simBullMode)
@@ -45,6 +48,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             .putFloat("coachMpr", s.coachMpr.toFloat())
             .putBoolean("showLiveCoach", s.showLiveCoach)
             .putString("botBullMode", s.botBullMode.name)
+            .putString("botStyle", s.botStyle.name)
             .putFloat("simPlayerMpr", s.simPlayerMpr.toFloat())
             .putFloat("simOpponentMpr", s.simOpponentMpr.toFloat())
             .putString("simBullMode", s.simBullMode.name)
@@ -66,5 +70,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
 
         fun bullOrDefault(name: String?, default: BullMode): BullMode =
             BullMode.entries.firstOrNull { it.name == name } ?: default
+
+        fun styleOrDefault(name: String?, default: StrategyStyle): StrategyStyle =
+            StrategyStyle.entries.firstOrNull { it.name == name } ?: default
     }
 }
