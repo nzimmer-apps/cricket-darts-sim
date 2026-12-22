@@ -18,10 +18,12 @@ import com.nzimmer.cricketdartssim.domain.MprLadderEntry
 import com.nzimmer.cricketdartssim.domain.MprTest
 import com.nzimmer.cricketdartssim.domain.PlayerBoardState
 import com.nzimmer.cricketdartssim.domain.PlayerSide
+import com.nzimmer.cricketdartssim.domain.QuizQuestion
 import com.nzimmer.cricketdartssim.domain.ProStrategyEngine
 import com.nzimmer.cricketdartssim.domain.SimulationSummary
 import com.nzimmer.cricketdartssim.domain.SkillProfile
 import com.nzimmer.cricketdartssim.domain.StrategyAdvice
+import com.nzimmer.cricketdartssim.domain.StrategyQuiz
 import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ocr.ScoreboardOcrParser
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +96,18 @@ data class BotMatchUiState(
         get() = if (playerDartsThrown == 0) 0.0 else (playerMarksTotal.toDouble() / playerDartsThrown) * 3.0
 }
 
+/** "What's the throw?" drill on the Playbook tab. Session score only, nothing saved. */
+data class QuizUiState(
+    val question: QuizQuestion,
+    val picked: CricketTarget? = null,
+    val answered: Int = 0,
+    val correct: Int = 0,
+    val streak: Int = 0
+) {
+    val revealed: Boolean get() = picked != null
+    val matched: Boolean get() = picked == question.answer
+}
+
 data class SimulatorUiState(
     val playerMpr: Double = 2.75,
     val opponentMpr: Double = 2.75,
@@ -149,8 +163,38 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
     private val rng = Random(System.currentTimeMillis())
 
+    // Quiz spots use your Advisor MPRs and bull mode.
+    private fun newQuizQuestion(previous: QuizQuestion?): QuizQuestion {
+        val a = _advisorState.value
+        return StrategyQuiz.next(a.myMpr, a.opponentMpr, a.gameState.bullMode, rng, previous?.scenario)
+    }
+
+    private val _quizState = MutableStateFlow(QuizUiState(newQuizQuestion(null)))
+    val quizState: StateFlow<QuizUiState> = _quizState.asStateFlow()
+
     init {
         runStrategyComparison()
+    }
+
+    fun answerQuiz(target: CricketTarget) {
+        _quizState.update { q ->
+            if (q.revealed || target !in q.question.choices) return@update q
+            val hit = StrategyQuiz.isCorrect(q.question, target)
+            q.copy(
+                picked = target,
+                answered = q.answered + 1,
+                correct = q.correct + if (hit) 1 else 0,
+                streak = if (hit) q.streak + 1 else 0
+            )
+        }
+    }
+
+    fun nextQuizQuestion() {
+        _quizState.update { it.copy(question = newQuizQuestion(it.question), picked = null) }
+    }
+
+    fun resetQuizScore() {
+        _quizState.update { QuizUiState(newQuizQuestion(it.question)) }
     }
 
     /** Remembers MPR, bull mode and coach settings for the next launch. */

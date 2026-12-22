@@ -106,6 +106,12 @@
   /* Playbook */
   .pb h3 { margin:0 0 6px; font-size:16px; }
   .pb li { color:#E2E8F0; font-size:14px; margin:6px 0; }
+  .qz-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .qz-tag { color:var(--cyan); font-size:11px; font-weight:700; letter-spacing:.04em; margin-top:4px; }
+  .qz-p { color:#E2E8F0; font-size:13px; margin:4px 0 0; }
+  .qz-res { font-weight:800; margin:0 0 12px; }
+  .qz-rank { margin:4px 0 0; padding-left:20px; font-size:13px; color:#E2E8F0; }
+  .qz-rank li { margin:4px 0; }
 
   /* Nav */
   nav { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid #2A3A52; padding-bottom:env(safe-area-inset-bottom); }
@@ -186,6 +192,7 @@
 <!-- PLAYBOOK -->
 <section class="tab pb" id="t-book">
   <div class="head"><div><h1>Pro Cricket Playbook</h1><p class="sub">Soft-tip and championship Cricket strategy, distilled</p></div></div>
+  <div id="quiz"></div>
   <div id="pb"></div>
   <p class="foot">Web version of the Android app · <a href="../">Get the Android app</a> · <a href="https://github.com/nzimmer-apps/cricket-darts-sim">Source</a></p>
 </section>
@@ -769,6 +776,94 @@ const PLAYBOOK = [
 ];
 $("pb").innerHTML = PLAYBOOK.map(([t, c, items]) => `<div class="card"><h3 style="color:${c}">${t}</h3><ul>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("");
 
+// ---- "What's the throw?" drill (port of StrategyQuiz.kt). Session score only, nothing saved. ----
+const QUIZ = {
+  POINT_DEFICIT:    ["Point deficit", "You're behind on points. Stop the bleeding or out-score them?"],
+  THIRD_DART_PIVOT: ["3rd-dart pivot", "Last dart of your turn. Where does it go?"],
+  BULL_SHOOTOUT:    ["Bull shootout", "Late in the leg and the bull is still live."],
+  CUSHION_CHECK:    ["Cushion check", "You're ahead. Keep pointing or start closing?"],
+};
+const qRnd = rng((Date.now() ^ 0x5bd1e995) & 0x7fffffff);
+const ri = (a, b) => a + Math.floor(qRnd() * (b - a));          // a..b-1, like Kotlin nextInt
+const coin = () => qRnd() < 0.5;
+const to5 = x => Math.trunc(x / 5) * 5;
+const mk = pairs => { const m = [0,0,0,0,0,0,0]; for (const [t, n] of pairs) m[t] = n; return m; };
+const laneScore = (side, other) => IDX.filter(t => side[t] >= 3 && other[t] < 3).reduce((s, t) => s + ri(0, 4) * TARGETS[t].pts, 0);
+const quizGame = (me, ms, op, os, bull, round, darts = 3) => ({ p:{ marks:me, score:ms }, o:{ marks:op, score:os }, darts, round, bull });
+const QUIZ_BUILD = {
+  POINT_DEFICIT(opp, bull) {
+    const o = mk([[0,3],[1, coin() ? 3 : ri(0,3)],[2, ri(0,3)]]);
+    const m = mk([[0, ri(0,3)],[1, ri(0,4)],[2, coin() ? 3 : ri(0,3)],[3, ri(0,3)]]);
+    const ms = laneScore(m, o);
+    return quizGame(m, ms, o, ms + to5(ri(15, 30 + Math.trunc(opp * 25))), bull, ri(4,9));
+  },
+  THIRD_DART_PIVOT(opp, bull) {
+    const o = mk([[0, coin() ? 3 : ri(0,3)],[1, ri(0,3)],[2, ri(0,3)],[3, ri(0,2)]]);
+    const m = mk([[0,3],[1,3],[2, ri(0,2)]]);
+    const cushion = recommendedCushion(opp, m.filter(x => x < 3).length);
+    const os = ri(0,3) * 20;
+    const lead = coin() ? cushion + to5(ri(0,26)) : to5(ri(5, Math.max(10, cushion)));
+    return quizGame(m, os + lead, o, os, bull, ri(3,7), 1);
+  },
+  BULL_SHOOTOUT(_opp, bull) {
+    const low = [3,4,5].sort(() => qRnd() - 0.5).slice(0, ri(1,3));
+    const m = [], o = [];
+    for (let t = 0; t < 6; t++) {
+      if (low.includes(t)) { const x = ri(0,4); m[t] = x; o[t] = x === 3 ? ri(0,3) : ri(0,4); }
+      else { m[t] = 3; o[t] = 3; }
+    }
+    m[6] = ri(0,3); o[6] = ri(0,3);
+    const base = to5(ri(120,260)), diff = to5(ri(-60,61));
+    return quizGame(m, base + Math.max(0, diff), o, base - Math.min(0, diff), bull, ri(10,15));
+  },
+  CUSHION_CHECK(opp, bull) {
+    const o = mk([[0, ri(0,2)],[1, ri(0,3)],[2, ri(0,10) < 3 ? 3 : ri(0,3)]]);
+    const m = mk([[0,3],[1, ri(2,4)],[2, ri(0,3)],[3, coin() ? 3 : 0]]);
+    const cushion = recommendedCushion(opp, m.filter(x => x < 3).length);
+    const os = laneScore(o, m);
+    return quizGame(m, os + Math.max(5, cushion + to5(ri(-35,26))), o, os, bull, ri(4,8));
+  },
+};
+const quizUsable = g => !isOver(g) && IDX.filter(t => !isDead(g, t)).length >= 2;
+function quizQuestion(prev) {
+  const kinds = Object.keys(QUIZ).filter(k => k !== prev);
+  const kind = kinds[Math.floor(qRnd() * kinds.length)];
+  let g, tries = 0;
+  do { g = QUIZ_BUILD[kind](adv.opp, adv.g.bull); } while (!quizUsable(g) && ++tries < 40);
+  return { kind, g, my: adv.my, opp: adv.opp, a: analyze(g, adv.my, adv.opp), ranked: candidates(g, adv.my, adv.opp).list };
+}
+const quiz = { q: null, picked: null, answered: 0, correct: 0, streak: 0 };
+function renderQuiz() {
+  if (!quiz.q) quiz.q = quizQuestion(null);
+  const { q, picked } = quiz, g = q.g, ans = q.a.primary.t, shown = picked != null;
+  let h = `<div class="card"><div class="qz-top"><h3 style="color:var(--gold);margin:0">What's the throw?</h3>
+      <b style="color:var(--green);font-size:13px">${quiz.correct}/${quiz.answered}${quiz.streak >= 2 ? ` · ${quiz.streak} in a row` : ""}</b></div>
+    <div class="qz-tag">${QUIZ[q.kind][0].toUpperCase()} · ${f2(q.my)} vs ${f2(q.opp)} MPR · ${BULL_LABEL[g.bull]}</div>
+    <p class="qz-p">${QUIZ[q.kind][1]} Dart ${4 - g.darts} of 3. Tap the number you'd throw at.</p>
+    <p class="sub">Uses your Advisor MPRs and bull mode.</p></div>
+    <div class="card" id="quiz-board">${boardHtml(g, { highlight: shown ? ans : null, selected: picked, selectable: !shown })}</div>`;
+  if (shown) {
+    const ok = picked === ans;
+    h += `<p class="qz-res" style="color:${ok ? "var(--green)" : "var(--red)"}">${ok ? `You matched the Pro Coach on ${TARGETS[picked].label}.` : `You picked ${TARGETS[picked].label}. The Pro Coach throws at ${TARGETS[ans].label}.`}</p>
+      ${adviceHtml(q.a)}
+      <div class="card"><div class="label">Coach's ranking</div><ol class="qz-rank">${q.ranked.map((r, i) =>
+        `<li style="${i === 0 ? "color:var(--green);font-weight:700" : r.t === picked ? "color:var(--red);font-weight:700" : ""}">${TARGETS[r.t].label}: ${esc(r.headline)}${r.t === picked ? " (your pick)" : ""}</li>`).join("")}</ol></div>
+      <div class="run" style="margin-bottom:12px"><button class="primary" id="quiz-next">Next spot</button><button class="tonal" id="quiz-reset">Reset score</button></div>`;
+  }
+  $("quiz").innerHTML = h;
+}
+$("quiz").onclick = e => {
+  if (e.target.closest("#quiz-next")) { quiz.q = quizQuestion(quiz.q.kind); quiz.picked = null; return renderQuiz(); }
+  if (e.target.closest("#quiz-reset")) { Object.assign(quiz, { q: quizQuestion(quiz.q.kind), picked: null, answered: 0, correct: 0, streak: 0 }); return renderQuiz(); }
+  const s = e.target.closest("[data-sel]");
+  if (!s || quiz.picked != null) return;
+  const t = +s.dataset.sel;
+  if (isDead(quiz.q.g, t)) return;
+  const hit = t === quiz.q.a.primary.t;
+  Object.assign(quiz, { picked: t, answered: quiz.answered + 1, correct: quiz.correct + (hit ? 1 : 0), streak: hit ? quiz.streak + 1 : 0 });
+  renderQuiz();
+};
+
 // ---- Tabs (remembered in the URL hash so links and Back work) ----
 const TABS = ["advisor", "bot", "sim", "book"];
 function showTab(name) {
@@ -782,6 +877,7 @@ window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 
 renderAdvisor();
 renderBot();
+renderQuiz();
 showTab(location.hash.slice(1));
 runComparison();   // the app runs the showdown on launch too
 </script>

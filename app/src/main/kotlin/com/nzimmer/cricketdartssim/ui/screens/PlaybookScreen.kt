@@ -1,6 +1,7 @@
 package com.nzimmer.cricketdartssim.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -14,12 +15,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.nzimmer.cricketdartssim.domain.MprLevels
+import com.nzimmer.cricketdartssim.ui.CricketViewModel
+import com.nzimmer.cricketdartssim.ui.QuizUiState
+import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
+import com.nzimmer.cricketdartssim.ui.components.ProAdviceCard
 import com.nzimmer.cricketdartssim.ui.theme.CardDark
 import com.nzimmer.cricketdartssim.ui.theme.PointGold
 import com.nzimmer.cricketdartssim.ui.theme.WinGreen
@@ -31,7 +42,8 @@ private data class PlaybookSection(
 )
 
 @Composable
-fun PlaybookScreen() {
+fun PlaybookScreen(viewModel: CricketViewModel) {
+    val quiz by viewModel.quizState.collectAsStateWithLifecycle()
     val sections = listOf(
         PlaybookSection(
             title = "1. The World-Champion Blueprint (Taylor & Krcmar)",
@@ -93,6 +105,15 @@ fun PlaybookScreen() {
             }
         }
 
+        item {
+            QuizCard(
+                quiz = quiz,
+                onPick = viewModel::answerQuiz,
+                onNext = viewModel::nextQuizQuestion,
+                onReset = viewModel::resetQuizScore
+            )
+        }
+
         items(sections) { section ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardDark),
@@ -116,6 +137,100 @@ fun PlaybookScreen() {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private val Muted = Color(0xFF94A3B8)
+private val LossRed = Color(0xFFF87171)
+
+@Composable
+private fun QuizCard(
+    quiz: QuizUiState,
+    onPick: (com.nzimmer.cricketdartssim.domain.CricketTarget) -> Unit,
+    onNext: () -> Unit,
+    onReset: () -> Unit
+) {
+    val q = quiz.question
+    val s = q.state
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardDark),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("What's the throw?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PointGold)
+                    Text(
+                        "${quiz.correct}/${quiz.answered}" + if (quiz.streak >= 2) "  ·  ${quiz.streak} in a row" else "",
+                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = WinGreen
+                    )
+                }
+                Text(
+                    "${q.scenario.label.uppercase()}  ·  ${MprLevels.format(q.myMpr)} vs ${MprLevels.format(q.opponentMpr)} MPR  ·  ${s.bullMode.label}",
+                    style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    "${q.scenario.prompt} Dart ${4 - s.dartsRemaining} of 3. Tap the number you'd throw at.",
+                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E8F0),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    "Uses your Advisor MPRs and bull mode.",
+                    style = MaterialTheme.typography.labelSmall, color = Muted,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+
+        CricketScoreboardCard(
+            gameState = s,
+            highlightedTarget = if (quiz.revealed) q.answer else null,
+            onSelectTarget = if (quiz.revealed) null else onPick
+        )
+
+        if (quiz.revealed) {
+            val picked = quiz.picked!!
+            Text(
+                if (quiz.matched) "You matched the Pro Coach on ${picked.label}."
+                else "You picked ${picked.label}. The Pro Coach throws at ${q.answer.label}.",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (quiz.matched) WinGreen else LossRed
+            )
+            ProAdviceCard(advice = q.advice)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("COACH'S RANKING", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Muted)
+                    q.advice.ranked.forEachIndexed { i, rec ->
+                        Text(
+                            "${i + 1}. ${rec.target.label}: ${rec.headline}" + if (rec.target == picked) "  (your pick)" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (rec.target == picked || i == 0) FontWeight.Bold else FontWeight.Normal,
+                            color = when {
+                                i == 0 -> WinGreen
+                                rec.target == picked -> LossRed
+                                else -> Color(0xFFE2E8F0)
+                            },
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onNext,
+                    colors = ButtonDefaults.buttonColors(containerColor = WinGreen, contentColor = Color(0xFF0F172A)),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Next spot", fontWeight = FontWeight.Bold) }
+                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text("Reset score") }
             }
         }
     }
