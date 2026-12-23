@@ -48,7 +48,8 @@ jobs:
           [ -f "$ROOT/index.html" ] || ROOT=dev/site
           mkdir -p _site/dev
           # Release tags: v1.0.N from main, dev-v1.0.N from dev. Newest first.
-          gh api "repos/$R/releases?per_page=100" --jq '.[].tag_name' > tags.txt || true
+          # If GitHub can't list them, stop here: the page already online stays, instead of losing its download buttons.
+          gh api --paginate "repos/$R/releases?per_page=100" --jq '.[].tag_name' > tags.txt
           MAIN_TAG=$(grep -E '^v1\.0\.[0-9]+$' tags.txt | head -1 || true)
           DEV_TAG=$(grep -E '^dev-v1\.0\.[0-9]+$' tags.txt | head -1 || true)
           if [ -n "$MAIN_TAG" ]; then gh release download "$MAIN_TAG" -p cricketsim.apk -D _site --repo "$R"; fi
