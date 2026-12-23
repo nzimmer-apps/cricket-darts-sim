@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nzimmer.cricketdartssim.data.MatchStore
+import com.nzimmer.cricketdartssim.data.SavedMatch
 import com.nzimmer.cricketdartssim.data.SavedSettings
 import com.nzimmer.cricketdartssim.data.SettingsStore
 import com.nzimmer.cricketdartssim.domain.BullMode
@@ -31,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,6 +91,9 @@ data class BotMatchUiState(
     val canUndo: Boolean
         get() = undoStack.isNotEmpty()
 
+    fun toSavedMatch() =
+        SavedMatch(gameState, selectedTarget, playerDartsThrown, playerMarksTotal, turnLog, coachRecords)
+
     fun snapshot() = PlayerDartSnapshot(gameState, turnLog, playerDartsThrown, playerMarksTotal, coachRecords)
 
     /** Puts back the state from before the player's last dart (no-op when there is nothing to undo). */
@@ -132,13 +139,13 @@ data class SimulatorUiState(
 
 class CricketViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val settingsStore = SettingsStore(
-        application.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
-    )
+    private val prefs = application.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+    private val settingsStore = SettingsStore(prefs)
+    private val matchStore = MatchStore(prefs)
     private val saved = settingsStore.load()
 
     private val _advisorState = MutableStateFlow(
-        CricketGameState(bullMode = saved.advisorBullMode).let { gs ->
+        (matchStore.loadBoard(saved.advisorBullMode) ?: CricketGameState(bullMode = saved.advisorBullMode)).let { gs ->
             AdvisorUiState(
                 gameState = gs,
                 myMpr = saved.advisorMyMpr,
@@ -150,14 +157,23 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
     val advisorState: StateFlow<AdvisorUiState> = _advisorState.asStateFlow()
 
     private val _botState = MutableStateFlow(
-        CricketGameState(bullMode = saved.botBullMode).let { gs ->
-            BotMatchUiState(
+        run {
+            val match = matchStore.loadMatch(saved.botBullMode)
+            val gs = match?.gameState ?: CricketGameState(bullMode = saved.botBullMode)
+            val fresh = BotMatchUiState(
                 gameState = gs,
                 botMpr = saved.botMpr,
                 coachMpr = saved.coachMpr,
                 botStyle = saved.botStyle,
                 showLiveCoach = saved.showLiveCoach,
                 coachAdvice = ProStrategyEngine.analyze(gs, saved.coachMpr, saved.botMpr)
+            )
+            if (match == null) fresh else fresh.copy(
+                selectedTarget = match.selectedTarget,
+                turnLog = match.turnLog,
+                playerDartsThrown = match.playerDartsThrown,
+                playerMarksTotal = match.playerMarksTotal,
+                coachRecords = match.coachRecords
             )
         }
     )
@@ -184,6 +200,12 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
     val quizState: StateFlow<QuizUiState> = _quizState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            _advisorState.map { it.gameState }.distinctUntilChanged().collect { matchStore.saveBoard(it) }
+        }
+        viewModelScope.launch {
+            _botState.map { it.toSavedMatch() }.distinctUntilChanged().collect { matchStore.saveMatch(it) }
+        }
         runStrategyComparison()
     }
 
@@ -249,13 +271,14 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun adjustAdvisorScore(side: PlayerSide, delta: Int) {
+    fun setAdvisorScore(side: PlayerSide, score: Int) {
         _advisorState.update { current ->
             val gs = current.gameState
+            val points = score.coerceIn(0, 9999)
             val updated = if (side == PlayerSide.PLAYER) {
-                gs.copy(player = gs.player.copy(score = (gs.player.score + delta).coerceAtLeast(0)))
+                gs.copy(player = gs.player.copy(score = points))
             } else {
-                gs.copy(opponent = gs.opponent.copy(score = (gs.opponent.score + delta).coerceAtLeast(0)))
+                gs.copy(opponent = gs.opponent.copy(score = points))
             }
             current.copy(
                 gameState = updated,
@@ -438,7 +461,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
             val target = current.selectedTarget
             val undo = current.undoStack + current.snapshot()
-            val clampedMarks = if (target.isBull && marks > 2) 2 else marks
+            val clampedMarks = if (marks <= 0) 0 else gs.bullMode.hitOptions(target).let { marks.coerceIn(it.first(), it.last()) }
             val nextPlayer = gs.player.applyHit(target, clampedMarks, gs.opponent, gs.bullMode)
             val newDartsLeft = gs.dartsRemaining - 1
             val coachRecords = current.coachRecords +

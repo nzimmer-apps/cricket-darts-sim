@@ -74,6 +74,7 @@
   .pills button.on { background:var(--cyan); color:#0F172A; }
   .adj { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
   .adj .btns { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:4px; }
+  .adj input { width:100%; height:42px; margin-top:4px; border-radius:9px; border:1px solid currentColor; background:var(--card2); color:inherit; font:inherit; font-size:18px; font-weight:800; text-align:center; }
   .adj button { height:38px; border-radius:9px; background:transparent; border:1px solid currentColor; font-size:13px; font-weight:700; }
   .stack > * + * { margin-top:12px; }
 
@@ -135,10 +136,10 @@
   <div id="adv-advice"></div>
   <div class="card" id="adv-board"></div>
   <div class="card">
-    <div class="label">Quick score adjust</div>
+    <div class="label">Scores (type or adjust)</div>
     <div class="adj">
-      <div style="color:var(--green)"><b style="font-size:12px">You</b><div class="btns"><button data-adj="p,-20">-20</button><button data-adj="p,20">+20</button><button data-adj="p,19">+19</button></div></div>
-      <div style="color:var(--red)"><b style="font-size:12px">Opp</b><div class="btns"><button data-adj="o,-20">-20</button><button data-adj="o,20">+20</button><button data-adj="o,19">+19</button></div></div>
+      <div style="color:var(--green)"><b style="font-size:12px">You</b><input id="adv-score-p" inputmode="numeric" maxlength="4" placeholder="0" aria-label="Your score"><div class="btns"><button data-adj="p,-20">-20</button><button data-adj="p,20">+20</button><button data-adj="p,19">+19</button></div></div>
+      <div style="color:var(--red)"><b style="font-size:12px">Opp</b><input id="adv-score-o" inputmode="numeric" maxlength="4" placeholder="0" aria-label="Opponent score"><div class="btns"><button data-adj="o,-20">-20</button><button data-adj="o,20">+20</button><button data-adj="o,19">+19</button></div></div>
     </div>
   </div>
   <div class="card stack">
@@ -570,11 +571,34 @@ function savePrefs() {
   } catch { /* private mode or storage full: settings just aren't kept */ }
 }
 
-const adv = { g: newGame(bullPref(prefs.advBull)), my: mprPref(prefs.advMy, 2.5), opp: mprPref(prefs.advOpp, 2.5) };
+// The Advisor board and current VS Bot leg, kept so a refresh doesn't lose them.
+const MATCH_KEY = "cricket-sim-match";
+const savedMatch = (() => { try { return JSON.parse(localStorage.getItem(MATCH_KEY)) || {}; } catch { return {}; } })();
+const isCount = n => Number.isInteger(n) && n >= 0;
+const boardOk = b => !!b && Array.isArray(b.marks) && b.marks.length === 7 && b.marks.every(m => isCount(m) && m <= 3) && isCount(b.score);
+/** A saved game, or a new one when nothing usable was saved. */
+const gamePref = (g, bull) => g && boardOk(g.p) && boardOk(g.o) && [1, 2, 3].includes(g.darts) && isCount(g.round) && g.round > 0
+  ? { p:g.p, o:g.o, darts:g.darts, round:g.round, bull } : newGame(bull);
+const botMatchOk = b => !!b && boardOk(b.g && b.g.p) && boardOk(b.g.o) && IDX.includes(b.sel) && isCount(b.darts) && isCount(b.marks)
+  && Array.isArray(b.log) && b.log.every(s => typeof s === "string");
+function saveMatch() {
+  if (!bot) return;   // the Advisor can draw before the VS Bot leg is set up
+  try {
+    localStorage.setItem(MATCH_KEY, JSON.stringify({ adv: adv.g, bot: { g: bot.g, sel: bot.sel, log: bot.log, darts: bot.darts, marks: bot.marks } }));
+  } catch { /* private mode or storage full: the match just isn't kept */ }
+}
+
+let bot = null;   // set up in the VS Bot section below
+const adv = { g: gamePref(savedMatch.adv, bullPref(prefs.advBull)), my: mprPref(prefs.advMy, 2.5), opp: mprPref(prefs.advOpp, 2.5) };
 function renderAdvisor() {
   const a = analyze(adv.g, adv.my, adv.opp);
   $("adv-advice").innerHTML = adviceHtml(a);
   $("adv-board").innerHTML = boardHtml(adv.g, { editable:true, highlight:a.primary.t });
+  for (const side of ["p", "o"]) {
+    const el = $("adv-score-" + side);
+    if ((parseInt(el.value, 10) || 0) !== adv.g[side].score) el.value = adv.g[side].score || "";
+  }
+  saveMatch();
   $("adv-darts").innerHTML = [3, 2, 1].map(d => `<button class="${adv.g.darts === d ? "on" : ""}" data-d="${d}">${d}</button>`).join("");
 }
 $("adv-board").onclick = e => {
@@ -583,11 +607,18 @@ $("adv-board").onclick = e => {
   adv.g = { ...adv.g, [side]: withMarks(b, ti, (marksOn(b, ti) + 1) % 4) };
   renderAdvisor();
 };
-document.querySelectorAll("[data-adj]").forEach(b => b.onclick = () => {
-  const [side, d] = b.dataset.adj.split(","); const brd = adv.g[side];
-  adv.g = { ...adv.g, [side]: { marks: brd.marks, score: Math.max(0, brd.score + Number(d)) } };
+function setAdvScore(side, score) {
+  adv.g = { ...adv.g, [side]: { marks: adv.g[side].marks, score: clamp(score, 0, 9999) } };
   renderAdvisor();
+}
+document.querySelectorAll("[data-adj]").forEach(b => b.onclick = () => {
+  const [side, d] = b.dataset.adj.split(",");
+  setAdvScore(side, adv.g[side].score + Number(d));
 });
+for (const side of ["p", "o"]) $("adv-score-" + side).oninput = e => {
+  e.target.value = e.target.value.replace(/\D/g, "");
+  setAdvScore(side, Number(e.target.value));
+};
 $("adv-darts").onclick = e => { const b = e.target.closest("button"); if (b) { adv.g = { ...adv.g, darts: +b.dataset.d }; renderAdvisor(); } };
 $("adv-reset").onclick = () => { adv.g = newGame(adv.g.bull); renderAdvisor(); };
 bullToggle($("adv-bull"), () => adv.g.bull, m => { adv.g = { ...adv.g, bull: m }; renderAdvisor(); savePrefs(); });
@@ -600,9 +631,13 @@ const freshBot = (prev = {}) => ({
   g: newGame(prev.g ? prev.g.bull : SPLIT), botMpr: prev.botMpr ?? 2.5, coachMpr: prev.coachMpr ?? 2.5,
   coach: prev.coach ?? true, style: prev.style ?? "PRO_OPTIMAL", sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
 });
-let bot = freshBot({ g: newGame(bullPref(prefs.botBull)), botMpr: mprPref(prefs.botMpr, 2.5),
+bot = freshBot({ g: newGame(bullPref(prefs.botBull)), botMpr: mprPref(prefs.botMpr, 2.5),
   coachMpr: mprPref(prefs.coachMpr, 2.5), coach: typeof prefs.coach === "boolean" ? prefs.coach : true,
   style: STYLE_ORDER.includes(prefs.botStyle) ? prefs.botStyle : "PRO_OPTIMAL" });
+if (botMatchOk(savedMatch.bot)) {
+  const { g, sel, log, darts, marks } = savedMatch.bot;
+  Object.assign(bot, { g: gamePref(g, bot.g.bull), sel, log, darts, marks });
+}
 
 function renderBot() {
   const g = bot.g, a = analyze(g, bot.coachMpr, bot.botMpr), over = isOver(g);
@@ -611,10 +646,13 @@ function renderBot() {
   $("bot-board").innerHTML = boardHtml(g, { highlight: bot.coach ? a.primary.t : bot.sel, selected: bot.sel, selectable:true });
   const T = TARGETS[bot.sel];
   $("bot-log-on").textContent = `Log dart on ${T.label}`;
-  const btns = [["Miss", 0, "var(--card2)", "#D1D5DB"], [T.bull ? "25" : "Single", 1, "var(--cyan)"], [T.bull ? "50" : "Double", 2, "var(--green)"]];
+  const btns = [["Miss", 0, "var(--card2)", "#D1D5DB"]];
+  if (!T.bull || g.bull === SPLIT) btns.push([T.bull ? "25" : "Single", 1, "var(--cyan)"]);   // Full Bull has no 25
+  btns.push([T.bull ? "50" : "Double", 2, "var(--green)"]);
   if (!T.bull) btns.push(["Triple", 3, "var(--gold)"]);
   $("bot-pad").style.setProperty("--n", btns.length);
   $("bot-pad").innerHTML = btns.map(([l, m, bg, fg]) => `<button data-m="${m}" style="background:${bg}${fg ? ";color:" + fg : ""}" ${over ? "disabled" : ""}>${l}</button>`).join("");
+  saveMatch();
   $("bot-coach-t").classList.toggle("on", bot.coach);
   $("bot-advice").innerHTML = bot.coach && !over ? adviceHtml(a) : "";
   $("bot-feed").innerHTML = bot.log.map(s => `<li class="${s.includes("WIN") ? "win" : ""}">${esc(s)}</li>`).join("");
@@ -639,7 +677,7 @@ function botTurn(g) {
 
 function throwDart(marks) {
   const g = bot.g; if (isOver(g)) return;
-  const t = bot.sel, T = TARGETS[t], m = T.bull && marks > 2 ? 2 : marks;
+  const t = bot.sel, T = TARGETS[t], m = T.bull && marks > 0 ? (g.bull === FULL ? 2 : Math.min(marks, 2)) : marks;
   const p = applyHit(g.p, t, m, g.o), left = g.darts - 1;
   const hit = m === 0 ? "Miss" : m === 1 ? (T.bull ? "SBull" : "S" + T.short) : m === 2 ? (T.bull ? "DBull" : "D" + T.short) : "T" + T.short;
   let ng = { ...g, p, darts: left > 0 ? left : 3 };

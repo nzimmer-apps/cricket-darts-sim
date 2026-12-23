@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+- Photo scan (Android): a failed scan no longer crashes the app, a scan changes only the rows and scores it could read, large photos are shrunk before reading, and a photo is no longer lost if the screen rotates while the camera is open. Scores and names on the board are no longer read as marks. The app no longer asks for the camera permission, and deletes its own photo after reading it.
+- VS Bot in Full Bull mode no longer offers a 1-mark "25" button (Android and web).
+- Site deploy stops, instead of publishing a page without download buttons, when GitHub can't list the releases.
+
+### Changed
+- Advisor scores can be typed in (Android and web).
+- The Advisor board and the current VS Bot leg are kept when the app is closed or the page is refreshed (Android and web).
+
 ### Added
 - Bot Style selector on VS Bot (Android and web, I-008): play against Pro Optimal, Aggressive Pointer, Strict Closer or Conservative instead of only Pro Optimal. Saved with the other VS Bot settings.
 - "What's the throw?" drill on the Playbook tab (Android and web, I-007): deals realistic Cricket spots (point deficit, 3rd-dart pivot, bull shootout, cushion check) at your Advisor MPRs and bull mode, you tap your target, then it shows whether you matched the Pro Coach with its reasoning and full ranking. Session score only, nothing saved.

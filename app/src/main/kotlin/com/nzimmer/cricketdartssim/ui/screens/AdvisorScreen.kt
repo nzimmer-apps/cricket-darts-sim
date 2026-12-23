@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -32,6 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.nzimmer.cricketdartssim.domain.PlayerSide
@@ -193,7 +198,7 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        "Quick Score Adjust",
+                        "Scores (type or adjust)",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFF94A3B8)
                     )
@@ -205,13 +210,15 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
                         ScoreAdjustRow(
                             label = "You",
                             color = WinGreen,
-                            onDelta = { viewModel.adjustAdvisorScore(PlayerSide.PLAYER, it) },
+                            score = state.gameState.player.score,
+                            onScore = { viewModel.setAdvisorScore(PlayerSide.PLAYER, it) },
                             modifier = Modifier.weight(1f)
                         )
                         ScoreAdjustRow(
                             label = "Opp",
                             color = ThreatRed,
-                            onDelta = { viewModel.adjustAdvisorScore(PlayerSide.OPPONENT, it) },
+                            score = state.gameState.opponent.score,
+                            onScore = { viewModel.setAdvisorScore(PlayerSide.OPPONENT, it) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -274,26 +281,40 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
 private fun ScoreAdjustRow(
     label: String,
     color: Color,
-    onDelta: (Int) -> Unit,
+    score: Int,
+    onScore: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = if (score == 0) "" else "$score",
+            onValueChange = { text -> onScore(text.filter { it in '0'..'9' }.take(4).toIntOrNull() ?: 0) },
+            label = { Text(label) },
+            placeholder = { Text("0") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedLabelColor = color,
+                unfocusedLabelColor = color,
+                focusedBorderColor = color
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton(
-                onClick = { onDelta(-20) },
+                onClick = { onScore(score - 20) },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.weight(1f).height(34.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
             ) { Text("-20", style = MaterialTheme.typography.labelSmall) }
             OutlinedButton(
-                onClick = { onDelta(20) },
+                onClick = { onScore(score + 20) },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.weight(1f).height(34.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
             ) { Text("+20", style = MaterialTheme.typography.labelSmall) }
             OutlinedButton(
-                onClick = { onDelta(19) },
+                onClick = { onScore(score + 19) },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.weight(1f).height(34.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
