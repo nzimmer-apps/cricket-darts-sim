@@ -26,6 +26,7 @@ import com.nzimmer.cricketdartssim.domain.StrategyAdvice
 import com.nzimmer.cricketdartssim.domain.StrategyQuiz
 import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ocr.ScoreboardOcrParser
+import com.nzimmer.cricketdartssim.ocr.ScoreboardScan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +42,19 @@ data class AdvisorUiState(
     val opponentMpr: Double = 2.50,
     val advice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
     val ocrStatus: String? = null,
-    val ocrRawText: String? = null,
     val isScanning: Boolean = false
-)
+) {
+    /** Adds a finished photo scan. A photo with no readable board changes only the status message. */
+    fun withScan(scan: ScoreboardScan): AdvisorUiState {
+        val updated = scan.applyTo(gameState)
+        return copy(
+            gameState = updated,
+            advice = ProStrategyEngine.analyze(updated, myMpr, opponentMpr),
+            ocrStatus = scan.summary(),
+            isScanning = false
+        )
+    }
+}
 
 /** What one player dart changed, so it can be undone until the bot's turn starts. */
 data class PlayerDartSnapshot(
@@ -293,37 +304,38 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             current.copy(
                 gameState = fresh,
                 advice = ProStrategyEngine.analyze(fresh, current.myMpr, current.opponentMpr),
-                ocrStatus = null,
-                ocrRawText = null
+                ocrStatus = null
             )
         }
     }
 
-    fun scanBoardImage(context: Context, uri: Uri) {
+    /** Reads a scoreboard photo onto the board. [deleteAfter] removes the app's own camera photo once it is read. */
+    fun scanBoardImage(context: Context, uri: Uri, deleteAfter: Boolean = false) {
         _advisorState.update { it.copy(isScanning = true, ocrStatus = "Scanning scoreboard with on-device OCR...") }
         viewModelScope.launch {
             try {
-                val bullMode = _advisorState.value.gameState.bullMode
-                val result = withContext(Dispatchers.Default) {
-                    ScoreboardOcrParser.analyzeUri(context, uri, bullMode)
+                val scan = withContext(Dispatchers.Default) {
+                    ScoreboardOcrParser.analyzeUri(context, uri)
                 }
-                _advisorState.update { current ->
-                    current.copy(
-                        gameState = result.state,
-                        advice = ProStrategyEngine.analyze(result.state, current.myMpr, current.opponentMpr),
-                        ocrStatus = result.summary,
-                        ocrRawText = result.rawText,
-                        isScanning = false
-                    )
-                }
+                _advisorState.update { it.withScan(scan) }
             } catch (e: Exception) {
                 _advisorState.update {
                     it.copy(
                         isScanning = false,
-                        ocrStatus = "Could not read photo (${e.localizedMessage ?: "error"}). Use quick-tap board below."
+                        ocrStatus = "Could not read photo (${e.localizedMessage ?: "error"}). Your board was not changed."
                     )
                 }
+            } finally {
+                if (deleteAfter) deleteScanPhoto(context, uri)
             }
+        }
+    }
+
+    private fun deleteScanPhoto(context: Context, uri: Uri) {
+        try {
+            context.contentResolver.delete(uri, null, null)
+        } catch (_: Exception) {
+            // It is only a leftover in the app's cache, which Android clears when space runs low.
         }
     }
 

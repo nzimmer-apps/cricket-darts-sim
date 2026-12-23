@@ -1,8 +1,6 @@
 package com.nzimmer.cricketdartssim.ui.screens
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -39,7 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.nzimmer.cricketdartssim.domain.PlayerSide
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
@@ -65,24 +62,15 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
     val state by viewModel.advisorState.collectAsState()
     val context = LocalContext.current
 
-    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    // Saveable: Android may rebuild this screen (rotation, low memory) while the camera app is open.
+    var pendingPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = pendingPhotoUri
         if (success && uri != null) {
-            viewModel.scanBoardImage(context, uri)
-        }
-    }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            val uri = createTempImageUri(context)
-            pendingPhotoUri = uri
-            takePictureLauncher.launch(uri)
+            viewModel.scanBoardImage(context, uri, deleteAfter = true)
         }
     }
 
@@ -132,17 +120,9 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
             ) {
                 Button(
                     onClick = {
-                        val hasCam = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.CAMERA
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasCam) {
-                            val uri = createTempImageUri(context)
-                            pendingPhotoUri = uri
-                            takePictureLauncher.launch(uri)
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
+                        val uri = createTempImageUri(context)
+                        pendingPhotoUri = uri
+                        takePictureLauncher.launch(uri)
                     },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
@@ -323,6 +303,7 @@ private fun ScoreAdjustRow(
 }
 
 private fun createTempImageUri(context: Context): Uri {
-    val file = File(context.cacheDir, "cricket_scan_${System.currentTimeMillis()}.jpg")
+    val dir = File(context.cacheDir, "scans").apply { mkdirs() }
+    val file = File(dir, "cricket_scan_${System.currentTimeMillis()}.jpg")
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
