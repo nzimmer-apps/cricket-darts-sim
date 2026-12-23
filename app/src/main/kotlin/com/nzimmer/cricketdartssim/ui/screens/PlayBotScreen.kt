@@ -131,30 +131,20 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                             contentPadding = PaddingValues(vertical = 10.dp)
                         ) { Text("Miss", color = Color.LightGray) }
 
-                        Button(
-                            onClick = { viewModel.throwPlayerDart(1) },
-                            enabled = !state.gameState.isGameOver,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 10.dp)
-                        ) { Text(if (state.selectedTarget.isBull) "25" else "Single", color = Color.Black, fontWeight = FontWeight.Bold) }
-
-                        Button(
-                            onClick = { viewModel.throwPlayerDart(2) },
-                            enabled = !state.gameState.isGameOver,
-                            colors = ButtonDefaults.buttonColors(containerColor = WinGreen),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 10.dp)
-                        ) { Text(if (state.selectedTarget.isBull) "50" else "Double", color = Color.Black, fontWeight = FontWeight.Bold) }
-
-                        if (!state.selectedTarget.isBull) {
+                        val isBull = state.selectedTarget.isBull
+                        state.gameState.bullMode.hitOptions(state.selectedTarget).forEach { marks ->
+                            val (label, color) = when (marks) {
+                                1 -> (if (isBull) "25" else "Single") to MaterialTheme.colorScheme.secondary
+                                2 -> (if (isBull) "50" else "Double") to WinGreen
+                                else -> "Triple" to PointGold
+                            }
                             Button(
-                                onClick = { viewModel.throwPlayerDart(3) },
+                                onClick = { viewModel.throwPlayerDart(marks) },
                                 enabled = !state.gameState.isGameOver,
-                                colors = ButtonDefaults.buttonColors(containerColor = PointGold),
+                                colors = ButtonDefaults.buttonColors(containerColor = color),
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp)
-                            ) { Text("Triple", color = Color.Black, fontWeight = FontWeight.Bold) }
+                            ) { Text(label, color = Color.Black, fontWeight = FontWeight.Bold) }
                         }
                     }
                     TextButton(

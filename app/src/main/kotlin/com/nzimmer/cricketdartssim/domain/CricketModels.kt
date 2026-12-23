@@ -19,7 +19,14 @@ enum class CricketTarget(
 
 enum class BullMode(val label: String, val description: String) {
     SPLIT_BULL("Split Bull (25/50)", "Outer bull = 1 mark (25 pts), Inner bull = 2 marks (50 pts)"),
-    FULL_BULL("Full Bull (50/50)", "Entire bull = 2 marks (50 pts), common in soft-tip leagues")
+    FULL_BULL("Full Bull (50/50)", "Entire bull = 2 marks (50 pts), common in soft-tip leagues");
+
+    /** The marks one dart at [target] can score, smallest first. Full Bull has no 1-mark (25) bull. */
+    fun hitOptions(target: CricketTarget): List<Int> = when {
+        !target.isBull -> listOf(1, 2, 3)
+        this == FULL_BULL -> listOf(2)
+        else -> listOf(1, 2)
+    }
 }
 
 enum class PlayerSide {
