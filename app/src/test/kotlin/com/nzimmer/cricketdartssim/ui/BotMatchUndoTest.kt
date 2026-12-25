@@ -1,6 +1,10 @@
 package com.nzimmer.cricketdartssim.ui
 
+import com.nzimmer.cricketdartssim.domain.BotMatchScore
+import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketTarget
+import com.nzimmer.cricketdartssim.domain.PlayerBoardState
+import com.nzimmer.cricketdartssim.domain.PlayerSide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -38,6 +42,15 @@ class BotMatchUndoTest {
         assertEquals(start.gameState, back.gameState)
         assertEquals(0, back.playerDartsThrown)
         assertFalse(back.canUndo)
+    }
+
+    @Test
+    fun undoingTheWinningDartTakesTheLegBack() {
+        val almost = CricketTarget.entries.fold(PlayerBoardState()) { b, t -> b.withMarksSet(t, 3) }.withMarksSet(CricketTarget.T20, 2)
+        val before = BotMatchUiState(gameState = CricketGameState(player = almost), score = BotMatchScore(bestOf = 3, playerLegs = 1, botLegs = 1))
+        val won = afterDart(before, 1)
+        assertEquals(PlayerSide.PLAYER, won.liveScore.matchWinner)
+        assertEquals(before.score, won.undoLastDart().liveScore)
     }
 
     @Test
