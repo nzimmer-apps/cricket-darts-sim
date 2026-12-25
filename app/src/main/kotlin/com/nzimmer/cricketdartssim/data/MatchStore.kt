@@ -1,20 +1,22 @@
 package com.nzimmer.cricketdartssim.data
 
 import android.content.SharedPreferences
+import com.nzimmer.cricketdartssim.domain.BotMatchScore
 import com.nzimmer.cricketdartssim.domain.BullMode
 import com.nzimmer.cricketdartssim.domain.CoachDartRecord
 import com.nzimmer.cricketdartssim.domain.CricketGameState
 import com.nzimmer.cricketdartssim.domain.CricketTarget
 import com.nzimmer.cricketdartssim.domain.PlayerBoardState
 
-/** A VS Bot leg in progress. Undo history is not kept. */
+/** A VS Bot leg in progress, and the match it belongs to. Undo history is not kept. */
 data class SavedMatch(
     val gameState: CricketGameState,
     val selectedTarget: CricketTarget,
     val playerDartsThrown: Int,
     val playerMarksTotal: Int,
     val turnLog: List<String>,
-    val coachRecords: List<CoachDartRecord>
+    val coachRecords: List<CoachDartRecord>,
+    val score: BotMatchScore = BotMatchScore()
 )
 
 /** Keeps the Advisor board and the current VS Bot leg, so they survive Android closing the app. */
@@ -57,7 +59,7 @@ class MatchStore(private val prefs: SharedPreferences) {
         /** Line 1 is the board, line 2 the counters, then one line per feed entry (L) and coach record (C). */
         fun encodeMatch(m: SavedMatch): String = buildList {
             add(encodeBoard(m.gameState))
-            add("${m.selectedTarget.name}|${m.playerDartsThrown}|${m.playerMarksTotal}")
+            add("${m.selectedTarget.name}|${m.playerDartsThrown}|${m.playerMarksTotal}|${m.score.bestOf}|${m.score.playerLegs}|${m.score.botLegs}")
             m.turnLog.forEach { add("L\t$it") }
             m.coachRecords.forEach {
                 add("C\t${it.round}\t${it.dartNumber}\t${it.aimed}\t${it.recommended}\t${it.priorityGap}\t${it.recommendedRing}\t${it.reasoning}")
@@ -67,7 +69,9 @@ class MatchStore(private val prefs: SharedPreferences) {
         fun decodeMatch(text: String?, bullMode: BullMode): SavedMatch? = try {
             val lines = text.orEmpty().split("\n")
             decodeBoard(lines[0], bullMode)?.let { board ->
-                val (target, darts, marks) = lines[1].split("|")
+                val counters = lines[1].split("|")
+                val (target, darts, marks) = counters
+                val legs = counters.drop(3).map { it.toIntOrNull() }   // missing in saves from before match play
                 val rest = lines.drop(2).map { it.split("\t") }
                 SavedMatch(
                     gameState = board,
@@ -85,7 +89,8 @@ class MatchStore(private val prefs: SharedPreferences) {
                             recommendedRing = it[6],
                             reasoning = it[7]
                         )
-                    }
+                    },
+                    score = BotMatchScore.orDefault(legs.getOrNull(0), legs.getOrNull(1), legs.getOrNull(2))
                 )
             }
         } catch (_: IllegalArgumentException) { // a number or target name that doesn't parse
