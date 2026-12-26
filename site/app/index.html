@@ -153,10 +153,11 @@
 <!-- VS BOT -->
 <section class="tab" id="t-bot">
   <div class="head">
-    <div><h1>VS Pro AI Bot</h1><p class="sub" id="bot-sub" style="color:var(--green)"></p></div>
+    <div><h1>VS Pro AI Bot</h1><p class="sub" id="bot-sub" style="color:var(--green)"></p><p class="sub" id="bot-legs" style="color:var(--gold);font-weight:700" hidden></p></div>
     <button class="icon-btn" id="bot-reset" aria-label="New leg">↺</button>
   </div>
   <div class="card" id="bot-board"></div>
+  <div class="card stack" id="bot-result" role="status" hidden></div>
   <div class="card">
     <div class="line"><b style="color:var(--gold)" id="bot-log-on"></b><span class="sub" style="margin:0">Tap a number above to switch</span></div>
     <div class="pad" id="bot-pad"></div>
@@ -169,6 +170,7 @@
   <div class="card stack" id="mpr-test"></div>
   <div class="card stack">
     <div id="bot-mpr-bot"></div>
+    <div><div class="mpr-l">Match length</div><div class="seg" id="bot-len" style="margin-top:6px;grid-template-columns:repeat(3,1fr)"></div><p class="sub" id="bot-len-d">Changing this after the first leg starts a new match</p></div>
     <div><div class="mpr-l">Bot style</div><div class="seg" id="bot-style" style="margin-top:6px"></div><p class="sub" id="bot-style-d"></p></div>
     <div id="bot-mpr-coach"></div>
     <div class="seg" id="bot-bull"></div>
@@ -584,7 +586,7 @@ const botMatchOk = b => !!b && boardOk(b.g && b.g.p) && boardOk(b.g.o) && IDX.in
 function saveMatch() {
   if (!bot) return;   // the Advisor can draw before the VS Bot leg is set up
   try {
-    localStorage.setItem(MATCH_KEY, JSON.stringify({ adv: adv.g, bot: { g: bot.g, sel: bot.sel, log: bot.log, darts: bot.darts, marks: bot.marks } }));
+    localStorage.setItem(MATCH_KEY, JSON.stringify({ adv: adv.g, bot: { g: bot.g, sel: bot.sel, log: bot.log, darts: bot.darts, marks: bot.marks, len: bot.len, legs: bot.legs } }));
   } catch { /* private mode or storage full: the match just isn't kept */ }
 }
 
@@ -627,7 +629,16 @@ mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp
 
 // ---- VS Bot ----
 const botRnd = rng(Date.now() & 0x7fffffff);
+// A match is best of 1, 3 or 5 legs. bot.legs counts the legs won before the current one; you throw first in odd legs.
+const LENGTHS = [1, 3, 5];
+const legNo = b => b.legs.p + b.legs.o + 1;
+const botFirst = b => legNo(b) % 2 === 0;
+const matchWon = (len, legs) => Math.max(legs.p, legs.o) > len / 2;
+const legWinner = g => allClosed(g.p) && g.p.score >= g.o.score ? "p" : allClosed(g.o) && g.o.score >= g.p.score ? "o" : null;
+/** Legs won so far, with the current leg counted once it is over. */
+const liveLegs = b => { const w = legWinner(b.g); return w ? { ...b.legs, [w]: b.legs[w] + 1 } : b.legs; };
 const freshBot = (prev = {}) => ({
+  len: prev.len ?? 1, legs: { p:0, o:0 },
   g: newGame(prev.g ? prev.g.bull : SPLIT), botMpr: prev.botMpr ?? 2.5, coachMpr: prev.coachMpr ?? 2.5,
   coach: prev.coach ?? true, style: prev.style ?? "PRO_OPTIMAL", sel: 0, log: ["New Soft-Tip Cricket leg started. Your throw!"], darts: 0, marks: 0,
 });
@@ -637,6 +648,30 @@ bot = freshBot({ g: newGame(bullPref(prefs.botBull)), botMpr: mprPref(prefs.botM
 if (botMatchOk(savedMatch.bot)) {
   const { g, sel, log, darts, marks } = savedMatch.bot;
   Object.assign(bot, { g: gamePref(g, bot.g.bull), sel, log, darts, marks });
+  const { len, legs } = savedMatch.bot;   // missing in saves from before match play
+  if (LENGTHS.includes(len) && legs && isCount(legs.p) && isCount(legs.o) && !matchWon(len, legs)) Object.assign(bot, { len, legs: { p:legs.p, o:legs.o } });
+}
+/** Starts a leg at the given leg score; the bot opens the even ones. */
+function newLeg(legs) {
+  bot = { ...freshBot(bot), legs };
+  if (botFirst(bot)) {
+    const [g, logs] = botTurn({ ...bot.g, round:0 });
+    bot.g = g; bot.log = [...logs, `Leg ${legNo(bot)} started. The bot throws first.`];
+  } else if (legNo(bot) > 1) bot.log = [`Leg ${legNo(bot)} started. Your throw!`];
+  renderBot();
+}
+function renderLegs(over) {
+  const legs = liveLegs(bot), match = bot.len > 1, done = matchWon(bot.len, legs);
+  $("bot-legs").hidden = !match; $("bot-result").hidden = !match || !over;
+  $("bot-legs").textContent = `Best of ${bot.len} • Leg ${legNo(bot)} • You ${legs.p} – ${legs.o} Bot`;
+  $("bot-reset").setAttribute("aria-label", match ? "New match" : "New leg");
+  $("bot-len").innerHTML = LENGTHS.map(n => `<button class="${bot.len === n ? "on" : ""}" data-n="${n}" aria-pressed="${bot.len === n}">${n === 1 ? "Single leg" : "Best of " + n}</button>`).join("");
+  $("bot-len-d").hidden = !match;
+  if (!match || !over) return;
+  const you = legWinner(bot.g) === "p", next = botFirst({ legs }) ? "bot throws first" : "you throw first";
+  $("bot-result").innerHTML = `<b style="color:var(--${you ? "green" : "red"})">${you ? "You win" : "Bot wins"} the ${done ? "match" : "leg"}: ${legs.p} – ${legs.o}</b>
+    <button class="primary" id="bot-next" style="width:100%;height:46px;border-radius:12px;font-weight:800">${done ? "New match" : `Next leg (${next})`}</button>`;
+  $("bot-next").onclick = () => newLeg(done ? { p:0, o:0 } : legs);
 }
 
 function renderBot() {
@@ -653,6 +688,7 @@ function renderBot() {
   $("bot-pad").style.setProperty("--n", btns.length);
   $("bot-pad").innerHTML = btns.map(([l, m, bg, fg]) => `<button data-m="${m}" style="background:${bg}${fg ? ";color:" + fg : ""}" ${over ? "disabled" : ""}>${l}</button>`).join("");
   saveMatch();
+  renderLegs(over);
   $("bot-coach-t").classList.toggle("on", bot.coach);
   $("bot-advice").innerHTML = bot.coach && !over ? adviceHtml(a) : "";
   $("bot-feed").innerHTML = bot.log.map(s => `<li class="${s.includes("WIN") ? "win" : ""}">${esc(s)}</li>`).join("");
@@ -660,8 +696,9 @@ function renderBot() {
 
 function botTurn(g) {
   const d = forMpr(bot.botMpr); let b = g.o; const human = g.p, hits = [];
+  const round = botFirst(bot) ? g.round + 1 : g.round;   // when the bot throws first, its turn after yours belongs to the next round
   for (let dart = 3; dart >= 1; dart--) {
-    const view = { p:b, o:human, darts:dart, round:g.round, bull:g.bull };
+    const view = { p:b, o:human, darts:dart, round, bull:g.bull };
     if (isOver(view)) break;
     const t = chooseTarget(view, bot.botMpr, bot.coachMpr, bot.style);
     const out = sampleThrow(d, t, g.bull, botRnd);
@@ -669,9 +706,9 @@ function botTurn(g) {
     if (allClosed(b) && b.score >= human.score) break;
   }
   const won = allClosed(b) && b.score >= human.score;
-  const ng = { ...g, o:b, darts:3, round: won ? g.round : g.round + 1 };
+  const ng = { ...g, o:b, darts:3, round: won ? round : g.round + 1 };
   const logs = [`Bot (${f2(bot.botMpr)}): ${hits.join(", ")} -> ${b.score} pts`];
-  if (isOver(ng)) logs.unshift(`BOT WINS in Round ${g.round}!`);
+  if (isOver(ng)) logs.unshift(`BOT WINS in Round ${round}!`);
   return [ng, logs];
 }
 
@@ -692,7 +729,12 @@ function throwDart(marks) {
 $("bot-board").onclick = e => { const s = e.target.closest("[data-sel]"); if (s) { bot.sel = +s.dataset.sel; renderBot(); } };
 $("bot-pad").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) throwDart(+b.dataset.m); };
 $("bot-coach-t").onclick = () => { bot.coach = !bot.coach; renderBot(); savePrefs(); };
-$("bot-reset").onclick = () => { bot = freshBot(bot); renderBot(); };
+$("bot-reset").onclick = () => newLeg({ p:0, o:0 });
+$("bot-len").onclick = e => {
+  const n = +(e.target.closest("button")?.dataset.n ?? bot.len); if (n === bot.len) return;
+  const first = legNo(bot) === 1; bot.len = n;
+  if (first) renderBot(); else newLeg({ p:0, o:0 });
+};
 bullToggle($("bot-bull"), () => bot.g.bull, m => { bot.g = { ...bot.g, bull: m }; renderBot(); savePrefs(); });
 function botMprControls() {
   mprControl($("bot-mpr-bot"), "Bot difficulty", "var(--red)", () => bot.botMpr, m => { bot.botMpr = m; renderBot(); savePrefs(); });

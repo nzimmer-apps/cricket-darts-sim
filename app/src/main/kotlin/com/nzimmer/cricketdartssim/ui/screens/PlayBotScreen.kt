@@ -36,8 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.nzimmer.cricketdartssim.domain.BotMatchScore
 import com.nzimmer.cricketdartssim.domain.MprLevels
 import com.nzimmer.cricketdartssim.domain.MprTest
+import com.nzimmer.cricketdartssim.domain.PlayerSide
 import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
 import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
@@ -77,9 +79,18 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = WinGreen
                     )
+                    if (state.score.isMatch) {
+                        val legs = state.liveScore
+                        Text(
+                            "Best of ${legs.bestOf} • Leg ${state.score.legNumber} • You ${legs.playerLegs} – ${legs.botLegs} Bot",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = PointGold
+                        )
+                    }
                 }
                 IconButton(onClick = { viewModel.resetBotMatch() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "New Leg", tint = Color(0xFF94A3B8))
+                    Icon(Icons.Default.Refresh, contentDescription = if (state.score.isMatch) "New Match" else "New Leg", tint = Color(0xFF94A3B8))
                 }
             }
         }
@@ -92,6 +103,11 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                 highlightedTarget = if (state.showLiveCoach) state.coachAdvice.primary.target else state.selectedTarget,
                 onSelectTarget = { viewModel.selectBotTarget(it) }
             )
+        }
+
+        // Leg or match result, next to the pad so it is on screen when the last dart is logged
+        if (state.score.isMatch && state.gameState.isGameOver) {
+            item { LegResultCard(state.liveScore, state.gameState.winner, onNext = { viewModel.nextBotLeg() }) }
         }
 
         // Fast Dart Input Pad
@@ -253,6 +269,10 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                         onMprChange = { viewModel.setBotMpr(it) },
                         accentColor = ThreatRed
                     )
+                    MatchLengthSelector(
+                        bestOf = state.score.bestOf,
+                        onSelect = { viewModel.setBotMatchLength(it) }
+                    )
                     BotStyleSelector(
                         style = state.botStyle,
                         onSelect = { viewModel.setBotStyle(it) }
@@ -290,6 +310,81 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Shown when a leg of a match ends. [score] already counts that leg. */
+@Composable
+private fun LegResultCard(score: BotMatchScore, legWinner: PlayerSide?, onNext: () -> Unit) {
+    val youWon = legWinner == PlayerSide.PLAYER
+    val decided = score.matchWinner != null
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardElevated),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "${if (youWon) "You win" else "Bot wins"} the ${if (decided) "match" else "leg"}: ${score.playerLegs} – ${score.botLegs}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (youWon) WinGreen else ThreatRed
+            )
+            Button(
+                onClick = onNext,
+                colors = ButtonDefaults.buttonColors(containerColor = WinGreen),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    when {
+                        decided -> "New match"
+                        score.botThrowsFirst -> "Next leg (bot throws first)"
+                        else -> "Next leg (you throw first)"
+                    },
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/** Single leg, or best of 3 or 5. */
+@Composable
+private fun MatchLengthSelector(bestOf: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Match Length", style = MaterialTheme.typography.labelMedium, color = Color(0xFFCBD5E1))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            BotMatchScore.LENGTHS.forEach { n ->
+                val selected = n == bestOf
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(n) },
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else CardElevated,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (n == 1) "Single leg" else "Best of $n",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                    )
+                }
+            }
+        }
+        if (bestOf > 1) {
+            Text(
+                "Changing this after the first leg starts a new match",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF94A3B8)
+            )
         }
     }
 }

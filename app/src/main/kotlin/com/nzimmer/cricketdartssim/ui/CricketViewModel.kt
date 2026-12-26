@@ -9,6 +9,7 @@ import com.nzimmer.cricketdartssim.data.MatchStore
 import com.nzimmer.cricketdartssim.data.SavedMatch
 import com.nzimmer.cricketdartssim.data.SavedSettings
 import com.nzimmer.cricketdartssim.data.SettingsStore
+import com.nzimmer.cricketdartssim.domain.BotMatchScore
 import com.nzimmer.cricketdartssim.domain.BullMode
 import com.nzimmer.cricketdartssim.domain.CoachDartRecord
 import com.nzimmer.cricketdartssim.domain.CoachReview
@@ -83,8 +84,13 @@ data class BotMatchUiState(
     val coachRecords: List<CoachDartRecord> = emptyList(),
     val mprTestOpen: Boolean = false,
     val mprTestRounds: List<Int> = emptyList(),
-    val undoStack: List<PlayerDartSnapshot> = emptyList()
+    val undoStack: List<PlayerDartSnapshot> = emptyList(),
+    val score: BotMatchScore = BotMatchScore()
 ) {
+    /** Legs won so far, with the current leg counted once it is over. */
+    val liveScore: BotMatchScore
+        get() = score.plusLeg(gameState.winner)
+
     val coachReview: CoachReview
         get() = CoachReviewer.review(coachRecords)
 
@@ -92,7 +98,7 @@ data class BotMatchUiState(
         get() = undoStack.isNotEmpty()
 
     fun toSavedMatch() =
-        SavedMatch(gameState, selectedTarget, playerDartsThrown, playerMarksTotal, turnLog, coachRecords)
+        SavedMatch(gameState, selectedTarget, playerDartsThrown, playerMarksTotal, turnLog, coachRecords, score)
 
     fun snapshot() = PlayerDartSnapshot(gameState, turnLog, playerDartsThrown, playerMarksTotal, coachRecords)
 
@@ -173,7 +179,8 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 turnLog = match.turnLog,
                 playerDartsThrown = match.playerDartsThrown,
                 playerMarksTotal = match.playerMarksTotal,
-                coachRecords = match.coachRecords
+                coachRecords = match.coachRecords,
+                score = match.score
             )
         }
     )
@@ -493,7 +500,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
 
             // If turn ended (3 darts thrown), run Bot's 3-dart turn immediately
             if (newDartsLeft == 0) {
-                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr, current.botStyle)
+                val botResult = executeBotTurn(updatedGs, current.botMpr, current.coachMpr, current.botStyle, current.score.botThrowsFirst)
                 updatedGs = botResult.first
                 val botLogs = botResult.second + newLog
                 current.copy(
@@ -523,8 +530,12 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         gs: CricketGameState,
         botMpr: Double,
         playerMpr: Double,
-        style: StrategyStyle
+        style: StrategyStyle,
+        botThrowsFirst: Boolean
     ): Pair<CricketGameState, List<String>> {
+        val nextRound = gs.round + 1
+        // When the bot throws first, its turn after yours already belongs to the next round.
+        val botRound = if (botThrowsFirst) nextRound else gs.round
         val dist = SkillProfile.forMpr(botMpr)
         var botBoard = gs.opponent
         val humanBoard = gs.player
@@ -536,7 +547,7 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
                 opponent = humanBoard,
                 currentTurn = PlayerSide.PLAYER,
                 dartsRemaining = dart,
-                round = gs.round,
+                round = botRound,
                 bullMode = gs.bullMode
             )
             if (botView.isGameOver) break
@@ -547,33 +558,66 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             if (botBoard.allClosed() && botBoard.score >= humanBoard.score) break
         }
 
-        val nextRound = gs.round + 1
         val finalGs = gs.copy(
             opponent = botBoard,
             currentTurn = PlayerSide.PLAYER,
             dartsRemaining = 3,
-            round = if (botBoard.allClosed() && botBoard.score >= humanBoard.score) gs.round else nextRound
+            round = if (botBoard.allClosed() && botBoard.score >= humanBoard.score) botRound else nextRound
         )
 
         val logs = mutableListOf("Bot (${String.format("%.2f", botMpr)}): ${hits.joinToString(", ")} -> ${botBoard.score} pts")
         if (finalGs.isGameOver) {
-            logs.add(0, "BOT WINS in Round ${gs.round}!")
+            logs.add(0, "BOT WINS in Round $botRound!")
         }
         return finalGs to logs
     }
 
+    /** Starts over at 0-0 (same match length). */
     fun resetBotMatch() {
+        _botState.update { newLeg(it, BotMatchScore(it.score.bestOf)) }
+    }
+
+    /** After a finished leg: the next leg of the match, or a new match once it is decided. */
+    fun nextBotLeg() {
         _botState.update { current ->
-            val fresh = CricketGameState(bullMode = current.gameState.bullMode)
-            BotMatchUiState(
-                gameState = fresh,
-                botMpr = current.botMpr,
-                coachMpr = current.coachMpr,
-                botStyle = current.botStyle,
-                showLiveCoach = current.showLiveCoach,
-                coachAdvice = ProStrategyEngine.analyze(fresh, current.coachMpr, current.botMpr)
-            )
+            if (!current.gameState.isGameOver) return@update current
+            val score = current.liveScore
+            newLeg(current, if (score.matchWinner == null) score else BotMatchScore(score.bestOf))
         }
+    }
+
+    /** Best of 1, 3 or 5 legs. Keeps the first leg going, but starts over once a leg has been counted. */
+    fun setBotMatchLength(bestOf: Int) {
+        _botState.update { current ->
+            val score = BotMatchScore(bestOf)
+            when {
+                bestOf == current.score.bestOf -> current
+                current.score.legNumber == 1 -> current.copy(score = score)
+                else -> newLeg(current, score)
+            }
+        }
+    }
+
+    private fun newLeg(current: BotMatchUiState, score: BotMatchScore): BotMatchUiState {
+        var fresh = CricketGameState(bullMode = current.gameState.bullMode)
+        var log = BotMatchUiState().turnLog
+        if (score.botThrowsFirst) {
+            val (afterBot, botLogs) =
+                executeBotTurn(fresh.copy(round = 0), current.botMpr, current.coachMpr, current.botStyle, botThrowsFirst = true)
+            fresh = afterBot
+            log = botLogs + "Leg ${score.legNumber} started. The bot throws first."
+        } else if (score.legNumber > 1) {
+            log = listOf("Leg ${score.legNumber} started. Your throw!")
+        }
+        return BotMatchUiState(
+            gameState = fresh,
+            botMpr = current.botMpr,
+            coachMpr = current.coachMpr,
+            botStyle = current.botStyle,
+            showLiveCoach = current.showLiveCoach,
+            coachAdvice = ProStrategyEngine.analyze(fresh, current.coachMpr, current.botMpr),
+            score = score
+        )
     }
 
     // --- Simulator Actions ---

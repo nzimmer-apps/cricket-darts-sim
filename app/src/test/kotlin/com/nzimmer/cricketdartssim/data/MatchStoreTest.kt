@@ -1,5 +1,6 @@
 package com.nzimmer.cricketdartssim.data
 
+import com.nzimmer.cricketdartssim.domain.BotMatchScore
 import com.nzimmer.cricketdartssim.domain.BullMode
 import com.nzimmer.cricketdartssim.domain.CoachReviewer
 import com.nzimmer.cricketdartssim.domain.CricketGameState
@@ -28,7 +29,8 @@ class MatchStoreTest {
         turnLog = listOf("You: T20 (Score: 85)", "Bot (2.50): S19, Miss, S19 -> 40 pts"),
         coachRecords = listOf(CricketTarget.T18, CricketTarget.T15).map {
             CoachReviewer.record(ProStrategyEngine.analyze(board, 2.5, 2.5), it, 6, 2)
-        }
+        },
+        score = BotMatchScore(bestOf = 5, playerLegs = 2, botLegs = 1)
     )
 
     @Test
@@ -39,6 +41,12 @@ class MatchStoreTest {
     @Test
     fun matchComesBackAsSaved() {
         assertEquals(match, MatchStore.decodeMatch(MatchStore.encodeMatch(match), BullMode.FULL_BULL))
+    }
+
+    @Test
+    fun saveFromBeforeMatchPlayIsASingleLeg() {
+        val old = MatchStore.encodeMatch(match).replace("T18|16|21|5|2|1", "T18|16|21")
+        assertEquals(match.copy(score = BotMatchScore()), MatchStore.decodeMatch(old, BullMode.FULL_BULL))
     }
 
     @Test
