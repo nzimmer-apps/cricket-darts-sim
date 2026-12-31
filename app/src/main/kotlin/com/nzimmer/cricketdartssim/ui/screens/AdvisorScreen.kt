@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,8 +66,15 @@ import com.nzimmer.cricketdartssim.ui.theme.WinGreen
 import java.io.File
 
 @Composable
-fun AdvisorScreen(viewModel: CricketViewModel) {
+fun AdvisorScreen(viewModel: CricketViewModel, onPlayBot: () -> Unit) {
     val state by viewModel.advisorState.collectAsState()
+    val botState by viewModel.botState.collectAsState()
+    var confirmPlay by rememberSaveable { mutableStateOf(false) }
+    val playFromHere = {
+        confirmPlay = false
+        viewModel.playAdvisorBoard()
+        onPlayBot()
+    }
     val context = LocalContext.current
 
     // Saveable: Android may rebuild this screen (rotation, low memory) while the camera app is open.
@@ -85,6 +95,16 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
         if (uri != null) {
             viewModel.scanBoardImage(context, uri)
         }
+    }
+
+    if (confirmPlay) {
+        AlertDialog(
+            onDismissRequest = { confirmPlay = false },
+            title = { Text("Replace your VS Bot match?") },
+            text = { Text("The match in progress will be lost.") },
+            confirmButton = { TextButton(onClick = playFromHere) { Text("Play from here") } },
+            dismissButton = { TextButton(onClick = { confirmPlay = false }) { Text("Cancel") } }
+        )
     }
 
     LazyColumn(
@@ -223,6 +243,27 @@ fun AdvisorScreen(viewModel: CricketViewModel) {
                         )
                     }
                 }
+            }
+        }
+
+        // Finish this board against the bot
+        item {
+            Column {
+                Button(
+                    onClick = { if (botState.inProgress) confirmPlay = true else playFromHere() },
+                    enabled = !state.gameState.isGameOver,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.SportsEsports, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Play from here")
+                }
+                Text(
+                    "One practice leg against the bot at the MPRs below. You throw first.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8)
+                )
             }
         }
 

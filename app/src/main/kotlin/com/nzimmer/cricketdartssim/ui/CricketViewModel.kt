@@ -97,6 +97,26 @@ data class BotMatchUiState(
     val canUndo: Boolean
         get() = undoStack.isNotEmpty()
 
+    /** A leg or match with something to lose: you have thrown, or a leg already counts, and it isn't decided. */
+    val inProgress: Boolean
+        get() = liveScore.matchWinner == null && (playerDartsThrown > 0 || score.legNumber > 1)
+
+    /** A single practice leg from the Advisor's board, at its MPRs, darts left and bull mode. You throw first. */
+    fun practiceFrom(advisor: AdvisorUiState): BotMatchUiState {
+        val gs = advisor.gameState.copy(currentTurn = PlayerSide.PLAYER)
+        val advice = ProStrategyEngine.analyze(gs, advisor.myMpr, advisor.opponentMpr)
+        return BotMatchUiState(
+            gameState = gs,
+            botMpr = advisor.opponentMpr,
+            coachMpr = advisor.myMpr,
+            botStyle = botStyle,
+            showLiveCoach = showLiveCoach,
+            coachAdvice = advice,
+            selectedTarget = advice.primary.target,
+            turnLog = listOf("Practice leg from your Advisor board. Your throw!")
+        )
+    }
+
     fun toSavedMatch() =
         SavedMatch(gameState, selectedTarget, playerDartsThrown, playerMarksTotal, turnLog, coachRecords, score)
 
@@ -570,6 +590,14 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             logs.add(0, "BOT WINS in Round $botRound!")
         }
         return finalGs to logs
+    }
+
+    /** "Play from here" on the Advisor: replaces the current VS Bot match with a practice leg from that board. */
+    fun playAdvisorBoard() {
+        val advisor = _advisorState.value
+        if (advisor.gameState.isGameOver) return
+        _botState.update { it.practiceFrom(advisor) }
+        saveSettings()
     }
 
     /** Starts over at 0-0 (same match length). */
