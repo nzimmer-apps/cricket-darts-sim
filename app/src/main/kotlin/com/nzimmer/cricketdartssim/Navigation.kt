@@ -65,7 +65,7 @@ fun MainNavigation(cricketViewModel: CricketViewModel = viewModel()) {
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> AdvisorScreen(cricketViewModel)
+                0 -> AdvisorScreen(cricketViewModel, onPlayBot = { selectedTab = 1 })
                 1 -> PlayBotScreen(cricketViewModel)
                 2 -> SimulatorScreen(cricketViewModel)
                 3 -> PlaybookScreen(cricketViewModel)

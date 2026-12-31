@@ -44,6 +44,7 @@ import com.nzimmer.cricketdartssim.domain.StrategyStyle
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
 import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
 import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
+import com.nzimmer.cricketdartssim.ui.components.DartPad
 import com.nzimmer.cricketdartssim.ui.components.MprSelector
 import com.nzimmer.cricketdartssim.ui.components.ProAdviceCard
 import com.nzimmer.cricketdartssim.ui.theme.CardDark
@@ -135,34 +136,12 @@ fun PlayBotScreen(viewModel: CricketViewModel) {
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.throwPlayerDart(0) },
-                            enabled = !state.gameState.isGameOver,
-                            colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 10.dp)
-                        ) { Text("Miss", color = Color.LightGray) }
-
-                        val isBull = state.selectedTarget.isBull
-                        state.gameState.bullMode.hitOptions(state.selectedTarget).forEach { marks ->
-                            val (label, color) = when (marks) {
-                                1 -> (if (isBull) "25" else "Single") to MaterialTheme.colorScheme.secondary
-                                2 -> (if (isBull) "50" else "Double") to WinGreen
-                                else -> "Triple" to PointGold
-                            }
-                            Button(
-                                onClick = { viewModel.throwPlayerDart(marks) },
-                                enabled = !state.gameState.isGameOver,
-                                colors = ButtonDefaults.buttonColors(containerColor = color),
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(vertical = 10.dp)
-                            ) { Text(label, color = Color.Black, fontWeight = FontWeight.Bold) }
-                        }
-                    }
+                    DartPad(
+                        target = state.selectedTarget,
+                        bullMode = state.gameState.bullMode,
+                        enabled = !state.gameState.isGameOver,
+                        onLog = { viewModel.throwPlayerDart(it) }
+                    )
                     TextButton(
                         onClick = { viewModel.undoLastDart() },
                         enabled = state.canUndo,
