@@ -47,8 +47,45 @@ data class AdvisorUiState(
     val opponentMpr: Double = 2.50,
     val advice: StrategyAdvice = ProStrategyEngine.analyze(CricketGameState(), 2.50, 2.50),
     val ocrStatus: String? = null,
-    val isScanning: Boolean = false
+    val isScanning: Boolean = false,
+    /** Whose darts the quick buttons log. */
+    val logSide: PlayerSide = PlayerSide.PLAYER,
+    /** The number tapped for the next dart; null follows the advice. */
+    val pickedTarget: CricketTarget? = null
 ) {
+    /** Where the next logged dart goes: the picked number, else the best throw for [logSide]. */
+    val logTarget: CricketTarget
+        get() = pickedTarget ?: if (logSide == PlayerSide.PLAYER) {
+            advice.primary.target
+        } else {
+            val theirView = gameState.copy(player = gameState.opponent, opponent = gameState.player, dartsRemaining = 3)
+            ProStrategyEngine.chooseTarget(theirView, opponentMpr, myMpr, StrategyStyle.PRO_OPTIMAL)
+        }
+
+    /**
+     * Logs one dart at [logTarget]: marks and points together, then the next dart follows the advice again.
+     * Darts left always means yours, so an opponent dart doesn't change it.
+     */
+    fun withDart(marks: Int): AdvisorUiState {
+        val gs = gameState
+        if (gs.isGameOver) return this
+        val target = logTarget
+        val hit = if (marks <= 0) 0 else gs.bullMode.hitOptions(target).let { marks.coerceIn(it.first(), it.last()) }
+        val updated = if (logSide == PlayerSide.PLAYER) {
+            gs.copy(
+                player = gs.player.applyHit(target, hit, gs.opponent, gs.bullMode),
+                dartsRemaining = if (gs.dartsRemaining > 1) gs.dartsRemaining - 1 else 3
+            )
+        } else {
+            gs.copy(opponent = gs.opponent.applyHit(target, hit, gs.player, gs.bullMode))
+        }
+        return copy(
+            gameState = updated,
+            advice = ProStrategyEngine.analyze(updated, myMpr, opponentMpr),
+            pickedTarget = null
+        )
+    }
+
     /** Adds a finished photo scan. A photo with no readable board changes only the status message. */
     fun withScan(scan: ScoreboardScan): AdvisorUiState {
         val updated = scan.applyTo(gameState)
@@ -56,7 +93,8 @@ data class AdvisorUiState(
             gameState = updated,
             advice = ProStrategyEngine.analyze(updated, myMpr, opponentMpr),
             ocrStatus = scan.summary(),
-            isScanning = false
+            isScanning = false,
+            pickedTarget = null
         )
     }
 }
@@ -278,6 +316,19 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Whose darts the quick buttons log. */
+    fun setAdvisorLogSide(side: PlayerSide) {
+        _advisorState.update { it.copy(logSide = side, pickedTarget = null) }
+    }
+
+    fun pickAdvisorTarget(target: CricketTarget) {
+        _advisorState.update { it.copy(pickedTarget = target) }
+    }
+
+    fun logAdvisorDart(marks: Int) {
+        _advisorState.update { it.withDart(marks) }
+    }
+
     fun setAdvisorScore(side: PlayerSide, score: Int) {
         _advisorState.update { current ->
             val gs = current.gameState
@@ -334,7 +385,9 @@ class CricketViewModel(application: Application) : AndroidViewModel(application)
             current.copy(
                 gameState = fresh,
                 advice = ProStrategyEngine.analyze(fresh, current.myMpr, current.opponentMpr),
-                ocrStatus = null
+                ocrStatus = null,
+                logSide = PlayerSide.PLAYER,
+                pickedTarget = null
             )
         }
     }
