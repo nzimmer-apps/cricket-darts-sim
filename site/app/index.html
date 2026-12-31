@@ -138,6 +138,12 @@
   <div id="adv-advice"></div>
   <div class="card" id="adv-board"></div>
   <div class="card">
+    <div class="line"><span>Whose dart?</span><div class="seg" id="adv-side"></div></div>
+    <div style="margin-top:8px"><b id="adv-log-on"></b></div>
+    <p class="sub">Tap a number above to switch</p>
+    <div class="pad" id="adv-pad"></div>
+  </div>
+  <div class="card">
     <div class="label">Scores (type or adjust)</div>
     <div class="adj">
       <div style="color:var(--green)"><b style="font-size:12px">You</b><input id="adv-score-p" inputmode="numeric" maxlength="4" placeholder="0" aria-label="Your score"><div class="btns"><button data-adj="p,-20">-20</button><button data-adj="p,20">+20</button><button data-adj="p,19">+19</button></div></div>
@@ -567,6 +573,17 @@ function bullToggle(el, get, set) {
   return draw;
 }
 
+/** Miss / Single / Double / Triple (or 25 / 50 on the bull) buttons for one dart at t. */
+function drawPad(el, t, bull, over) {
+  const T = TARGETS[t];
+  const btns = [["Miss", 0, "var(--card2)", "#D1D5DB"]];
+  if (!T.bull || bull === SPLIT) btns.push([T.bull ? "25" : "Single", 1, "var(--cyan)"]);   // Full Bull has no 25
+  btns.push([T.bull ? "50" : "Double", 2, "var(--green)"]);
+  if (!T.bull) btns.push(["Triple", 3, "var(--gold)"]);
+  el.style.setProperty("--n", btns.length);
+  el.innerHTML = btns.map(([l, m, bg, fg]) => `<button data-m="${m}" style="background:${bg}${fg ? ";color:" + fg : ""}" ${over ? "disabled" : ""}>${l}</button>`).join("");
+}
+
 // ---- Advisor ----
 // Settings remembered between visits (MPR, bull mode, coach) in this browser.
 const PREFS_KEY = "cricket-sim-settings";
@@ -598,11 +615,20 @@ function saveMatch() {
 }
 
 let bot = null;   // set up in the VS Bot section below
-const adv = { g: gamePref(savedMatch.adv, bullPref(prefs.advBull)), my: mprPref(prefs.advMy, 2.5), opp: mprPref(prefs.advOpp, 2.5) };
+const adv = { g: gamePref(savedMatch.adv, bullPref(prefs.advBull)), my: mprPref(prefs.advMy, 2.5), opp: mprPref(prefs.advOpp, 2.5),
+  side: "p", pick: null };   // quick dart buttons: whose dart, and the tapped number (null follows the advice)
+/** Where the next logged dart goes: the picked number, else the best throw for that side. */
+const advTarget = () => adv.pick ?? (adv.side === "p" ? analyze(adv.g, adv.my, adv.opp).primary.t
+  : chooseTarget({ ...adv.g, p:adv.g.o, o:adv.g.p, darts:3 }, adv.opp, adv.my));
 function renderAdvisor() {
   const a = analyze(adv.g, adv.my, adv.opp);
   $("adv-advice").innerHTML = adviceHtml(a);
-  $("adv-board").innerHTML = boardHtml(adv.g, { editable:true, highlight:a.primary.t });
+  const logT = advTarget(), yours = adv.side === "p";
+  $("adv-board").innerHTML = boardHtml(adv.g, { editable:true, highlight:a.primary.t, selected:logT, selectable:true });
+  $("adv-side").innerHTML = [["p", "You"], ["o", "Opponent"]].map(([s, l]) => `<button class="${adv.side === s ? "on" : ""}" data-s="${s}" aria-pressed="${adv.side === s}">${l}</button>`).join("");
+  $("adv-log-on").textContent = `Log ${yours ? "your" : "opponent's"} dart on ${TARGETS[logT].label}`;
+  $("adv-log-on").style.color = yours ? "var(--green)" : "var(--red)";
+  drawPad($("adv-pad"), logT, adv.g.bull, isOver(adv.g));
   for (const side of ["p", "o"]) {
     const el = $("adv-score-" + side);
     if ((parseInt(el.value, 10) || 0) !== adv.g[side].score) el.value = adv.g[side].score || "";
@@ -612,9 +638,19 @@ function renderAdvisor() {
   $("adv-darts").innerHTML = [3, 2, 1].map(d => `<button class="${adv.g.darts === d ? "on" : ""}" data-d="${d}">${d}</button>`).join("");
 }
 $("adv-board").onclick = e => {
+  const s = e.target.closest("[data-sel]"); if (s) { adv.pick = +s.dataset.sel; return renderAdvisor(); }
   const c = e.target.closest("[data-cyc]"); if (!c) return;
   const [side, t] = c.dataset.cyc.split(","); const ti = +t, b = adv.g[side];
   adv.g = { ...adv.g, [side]: withMarks(b, ti, (marksOn(b, ti) + 1) % 4) };
+  renderAdvisor();
+};
+$("adv-side").onclick = e => { const b = e.target.closest("button"); if (b) { adv.side = b.dataset.s; adv.pick = null; renderAdvisor(); } };
+// Logs one dart: marks and points together. Darts left always means yours, so an opponent dart doesn't change it.
+$("adv-pad").onclick = e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  const g = adv.g, t = advTarget(), m = +b.dataset.m;
+  adv.g = adv.side === "p" ? { ...g, p: applyHit(g.p, t, m, g.o), darts: g.darts > 1 ? g.darts - 1 : 3 } : { ...g, o: applyHit(g.o, t, m, g.p) };
+  adv.pick = null;
   renderAdvisor();
 };
 function setAdvScore(side, score) {
@@ -630,7 +666,7 @@ for (const side of ["p", "o"]) $("adv-score-" + side).oninput = e => {
   setAdvScore(side, Number(e.target.value));
 };
 $("adv-darts").onclick = e => { const b = e.target.closest("button"); if (b) { adv.g = { ...adv.g, darts: +b.dataset.d }; renderAdvisor(); } };
-$("adv-reset").onclick = () => { adv.g = newGame(adv.g.bull); renderAdvisor(); };
+$("adv-reset").onclick = () => { Object.assign(adv, { g: newGame(adv.g.bull), side: "p", pick: null }); renderAdvisor(); };
 bullToggle($("adv-bull"), () => adv.g.bull, m => { adv.g = { ...adv.g, bull: m }; renderAdvisor(); savePrefs(); });
 mprControl($("adv-mpr-me"), "Your skill level", "var(--green)", () => adv.my, m => { adv.my = m; renderAdvisor(); savePrefs(); });
 mprControl($("adv-mpr-opp"), "Opponent skill level", "var(--red)", () => adv.opp, m => { adv.opp = m; renderAdvisor(); savePrefs(); });
@@ -689,12 +725,7 @@ function renderBot() {
   $("bot-board").innerHTML = boardHtml(g, { highlight: bot.coach ? a.primary.t : bot.sel, selected: bot.sel, selectable:true });
   const T = TARGETS[bot.sel];
   $("bot-log-on").textContent = `Log dart on ${T.label}`;
-  const btns = [["Miss", 0, "var(--card2)", "#D1D5DB"]];
-  if (!T.bull || g.bull === SPLIT) btns.push([T.bull ? "25" : "Single", 1, "var(--cyan)"]);   // Full Bull has no 25
-  btns.push([T.bull ? "50" : "Double", 2, "var(--green)"]);
-  if (!T.bull) btns.push(["Triple", 3, "var(--gold)"]);
-  $("bot-pad").style.setProperty("--n", btns.length);
-  $("bot-pad").innerHTML = btns.map(([l, m, bg, fg]) => `<button data-m="${m}" style="background:${bg}${fg ? ";color:" + fg : ""}" ${over ? "disabled" : ""}>${l}</button>`).join("");
+  drawPad($("bot-pad"), bot.sel, g.bull, over);
   saveMatch();
   renderLegs(over);
   $("bot-coach-t").classList.toggle("on", bot.coach);

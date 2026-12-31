@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -317,6 +320,38 @@ fun CricketScoreboardCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Miss / Single / Double / Triple (or 25 / 50 on the bull) buttons that log one dart at [target]. */
+@Composable
+fun DartPad(target: CricketTarget, bullMode: BullMode, enabled: Boolean, onLog: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Button(
+            onClick = { onLog(0) },
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(containerColor = CardElevated),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(vertical = 10.dp)
+        ) { Text("Miss", color = Color.LightGray) }
+
+        bullMode.hitOptions(target).forEach { marks ->
+            val (label, color) = when (marks) {
+                1 -> (if (target.isBull) "25" else "Single") to MaterialTheme.colorScheme.secondary
+                2 -> (if (target.isBull) "50" else "Double") to WinGreen
+                else -> "Triple" to PointGold
+            }
+            Button(
+                onClick = { onLog(marks) },
+                enabled = enabled,
+                colors = ButtonDefaults.buttonColors(containerColor = color),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 10.dp)
+            ) { Text(label, color = Color.Black, fontWeight = FontWeight.Bold) }
         }
     }
 }

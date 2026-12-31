@@ -58,6 +58,7 @@ import com.nzimmer.cricketdartssim.domain.PlayerSide
 import com.nzimmer.cricketdartssim.ui.CricketViewModel
 import com.nzimmer.cricketdartssim.ui.components.BullModeToggle
 import com.nzimmer.cricketdartssim.ui.components.CricketScoreboardCard
+import com.nzimmer.cricketdartssim.ui.components.DartPad
 import com.nzimmer.cricketdartssim.ui.components.MprSelector
 import com.nzimmer.cricketdartssim.ui.components.ProAdviceCard
 import com.nzimmer.cricketdartssim.ui.theme.CardDark
@@ -206,8 +207,58 @@ fun AdvisorScreen(viewModel: CricketViewModel, onPlayBot: () -> Unit) {
                 gameState = state.gameState,
                 editable = true,
                 highlightedTarget = state.advice.primary.target,
-                onCycleMark = { side, target -> viewModel.cycleAdvisorMark(side, target) }
+                onCycleMark = { side, target -> viewModel.cycleAdvisorMark(side, target) },
+                onSelectTarget = { viewModel.pickAdvisorTarget(it) }
             )
+        }
+
+        // One-tap dart logging: marks, points and darts left together
+        item {
+            val yours = state.logSide == PlayerSide.PLAYER
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardDark),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Whose dart?", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = yours,
+                                onClick = { viewModel.setAdvisorLogSide(PlayerSide.PLAYER) },
+                                label = { Text("You") }
+                            )
+                            FilterChip(
+                                selected = !yours,
+                                onClick = { viewModel.setAdvisorLogSide(PlayerSide.OPPONENT) },
+                                label = { Text("Opponent") }
+                            )
+                        }
+                    }
+                    Text(
+                        "Log ${if (yours) "your" else "opponent's"} dart on ${state.logTarget.label}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (yours) WinGreen else ThreatRed
+                    )
+                    Text(
+                        "Tap a number above to switch",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF94A3B8)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    DartPad(
+                        target = state.logTarget,
+                        bullMode = state.gameState.bullMode,
+                        enabled = !state.gameState.isGameOver,
+                        onLog = { viewModel.logAdvisorDart(it) }
+                    )
+                }
+            }
         }
 
         // Quick Score Adjusters
